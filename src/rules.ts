@@ -1,6 +1,6 @@
 import type { Chart, Cue } from './charts.ts'
-export const modes = ['节奏对线', '自由回应', '键盘训练'] as const
-export type Mode = 0 | 1 | 2
+export const modes = ['节奏对线', '自由回应', '键盘训练', '轻松对线'] as const
+export type Mode = 0 | 1 | 2 | 3
 export type Turn = { ms: number; value: string; action: 'reply' | 'ignore' | 'timeout' }
 export type Stats = {
   score: number
@@ -36,7 +36,7 @@ export function clean(text: string) {
 }
 export const beat = (chart: Chart) => 60000 / chart.bpm
 export const budget = (chart: Chart, mode: Mode) =>
-  mode === 2 ? Infinity : Math.round(beat(chart) * chart.beats)
+  mode === 2 ? Infinity : Math.round(beat(chart) * chart.beats * (mode === 3 ? 1.6 : 1))
 export const length = (chart: Chart, mode: Mode) => (mode === 2 ? Infinity : chart.seconds * 1000)
 export const cueAt = (chart: Chart, stats: Stats) => chart.cues[stats.count % chart.cues.length]
 export function check(c: Cue, mode: Mode, value: string) {
@@ -90,7 +90,7 @@ export function judge(chart: Chart, mode: Mode, s: Stats, t: Turn) {
 }
 // Never trust a submitted total. Reconstruct the entire timeline.
 export function replay(chart: Chart, mode: Mode, turns: Turn[]) {
-  if (!Array.isArray(turns) || turns.length > 240 || mode === 2) throw Error('invalid run')
+  if (!Array.isArray(turns) || turns.length > 240 || mode >= 2) throw Error('invalid run')
   let s = initial()
   for (const t of turns) {
     const due = s.ready + budget(chart, mode)

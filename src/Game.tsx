@@ -26,7 +26,8 @@ import {
   type Turn,
 } from './rules'
 import { clock, play, sound, unlock, settings } from './audio'
-import { api, fmt, type Run } from './store'
+import { deal } from './library/deck'
+import { api, fmt, nextPosition, markSeen, type Run } from './store'
 import './game.css'
 
 type Props = {
@@ -47,7 +48,7 @@ export default function Game(props: Props) {
   return <Match key={round} {...props} restart={() => set(round + 1)} />
 }
 function Match({
-  chart,
+  chart: baseChart,
   mode,
   official,
   name,
@@ -56,6 +57,9 @@ function Match({
   end,
   restart,
 }: Props & { restart: () => void }) {
+  const stage = stages.indexOf(baseChart)
+  const [position] = useState(() => (official ? nextPosition(stage) : null))
+  const [chart] = useState(() => (position ? deal(stage, position, mode === 2) : baseChart))
   const b = beat(chart),
     limit = budget(chart, mode),
     total = length(chart, mode)
@@ -83,6 +87,12 @@ function Match({
     pending = ms < s.ready,
     training = mode === 2,
     free = mode === 1
+  useEffect(() => {
+    // The initial message is already visible during count-in. Do not consume
+    // unplayed prompts merely because a run has been allocated.
+    if (position && (!pending || s.count === 0) && s.count < chart.cues.length)
+      markSeen(stage, position, s.count + 1)
+  }, [stage, position, s.count, pending, chart])
   const cue = clean(c.reply),
     typed = clean(value)
   const prefix = [...cue].findIndex((a, i) => a !== [...typed][i])
@@ -106,6 +116,7 @@ function Match({
     stop()
     sound('end')
     end({
+      chart,
       name,
       stats: session.stats,
       turns: session.turns,
@@ -175,8 +186,8 @@ function Match({
     focus()
   }
   useEffect(() => {
-    if (official && !training)
-      api<{ ticket: string }>('start', { stage: stages.indexOf(chart), mode })
+    if (official && mode < 2)
+      api<{ ticket: string }>('start', { stage, mode, position })
         .then((r) => {
           if (!session.paused && !session.done && !session.invalidated) session.ticket = r.ticket
         })

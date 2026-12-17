@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { draw, deckVersion } from '../src/library/deck.ts'
 import { stages } from '../src/charts.ts'
 
 test('IME commit, pause, miss and exit', async ({ page: p }) => {
@@ -7,13 +8,14 @@ test('IME commit, pause, miss and exit', async ({ page: p }) => {
   const field = p.getByLabel('回应')
   await expect(field).toBeEditable()
   await field.dispatchEvent('compositionstart')
-  await field.fill(stages[0].cues[0].reply)
+  const question = await p.locator('.duel h2').innerText()
+  await field.fill(await p.locator('.target').innerText())
   await p.keyboard.press('Enter')
-  await expect(p.locator('.duel h2')).toContainText('0-3')
+  await expect(p.locator('.duel h2')).toHaveText(question)
   await field.dispatchEvent('compositionend')
   await p.waitForTimeout(200)
   await p.keyboard.press('Enter')
-  await expect(p.locator('.duel h2')).toContainText('职业')
+  await expect(p.locator('.duel h2')).not.toHaveText(question)
   await p.keyboard.press('Escape')
   await expect(p.getByText('对战暂停')).toBeVisible()
   await p.getByText('继续对战').click()
@@ -72,7 +74,12 @@ test('mobile and desktop layout, free response', async ({ page: p }) => {
   await p.locator('.start').click()
   const f = p.getByLabel('回应')
   await expect(f).toBeEditable()
-  await f.fill('我去下路支援过')
+  const { seed } = await p.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!),
+    'tp:deck:' + deckVersion + ':0',
+  )
+  const cue = draw(0, { seed, cursor: 0 }, 1)[0]
+  await f.fill('我觉得' + cue.reply)
   await p.waitForTimeout(200)
   await p.keyboard.press('Enter')
   await expect(p.locator('.scoreline')).toContainText('× 1')
@@ -108,4 +115,30 @@ test('preview plays the selected stage and closes silently', async ({ page }) =>
     await page.keyboard.press('Escape')
     await expect.poll(peak).toBeLessThan(0.0001)
   }
+})
+
+test('restart, mode switch and reload consume only displayed prompts', async ({ page: p }) => {
+  const key = 'tp:deck:' + deckVersion + ':0'
+  await p.goto('/')
+  await p.locator('.start').click()
+  const question = p.locator('.duel h2')
+  await expect(question).toBeVisible()
+  const { seed } = await p.evaluate((k) => JSON.parse(localStorage.getItem(k)!), key)
+  const cues = draw(0, { seed, cursor: 0 }, 4)
+  await expect(question).toHaveText(cues[0].text)
+  await p.keyboard.press('Escape')
+  await p.getByText('重新开始').click()
+  await expect(question).toHaveText(cues[1].text)
+  await p.reload()
+  await p.getByText('节奏对线').click()
+  await p.getByText('轻松对线').click()
+  await p.locator('.start').click()
+  await expect(question).toHaveText(cues[2].text)
+  await expect(p.locator('.duel .row span')).toHaveText('16.0 s')
+  await p.keyboard.press('Escape')
+  await p.getByText('回到大厅').click()
+  await p.getByText('轻松对线').click()
+  await p.getByText('键盘训练').click()
+  await p.locator('.start').click()
+  await expect(question).toHaveText(cues[3].text)
 })

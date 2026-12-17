@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomUUID, createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { libraries, deckVersion, deal, validPosition, type Position } from '../src/library/deck.ts'
 import { stages, type Chart } from '../src/charts.ts'
 import { validate, replay, type Turn } from '../src/rules.ts'
 
@@ -16,9 +17,12 @@ export async function server(file: string, serve = true) {
  CREATE TABLE IF NOT EXISTS charts(id TEXT PRIMARY KEY,chart TEXT,date TEXT,hidden INTEGER DEFAULT 0);`)
   const app = Fastify({ bodyLimit: 96 * 1024 })
   const version = createHash('sha256')
-    .update('v1' + JSON.stringify(stages))
+    .update(deckVersion + JSON.stringify([stages, libraries]))
     .digest('hex')
-  const sessions = new Map<string, { start: number; stage: number; mode: 0 | 1 }>()
+  const sessions = new Map<
+    string,
+    { start: number; stage: number; mode: 0 | 1; position: Position }
+  >()
   await app.register(rateLimit, { global: false })
   app.addHook('onClose', () => {
     db.close()
@@ -38,15 +42,25 @@ export async function server(file: string, serve = true) {
   function ids(stage: number, mode: number) {
     if (!Number.isInteger(stage) || !stages[stage] || (mode !== 0 && mode !== 1)) throw Error()
   }
-  app.post<{ Body: { stage: number; mode: 0 | 1 } }>('/api/start', limited, async (req) => {
-    const { stage, mode } = req.body
-    ids(stage, mode)
-    const start = Date.now(),
-      ticket = randomUUID()
-    for (const [id, s] of sessions) if (start - s.start > 900000) sessions.delete(id)
-    sessions.set(ticket, { start, stage, mode })
-    return { ticket }
-  })
+  app.post<{ Body: { stage: number; mode: 0 | 1; position: Position } }>(
+    '/api/start',
+    limited,
+    async (req) => {
+      const { stage, mode, position } = req.body
+      if (!validPosition(position)) throw Error()
+      ids(stage, mode)
+      const start = Date.now(),
+        ticket = randomUUID()
+      for (const [id, s] of sessions) if (start - s.start > 900000) sessions.delete(id)
+      sessions.set(ticket, {
+        start,
+        stage,
+        mode,
+        position: { seed: position.seed, cursor: position.cursor },
+      })
+      return { ticket }
+    },
+  )
   app.post<{ Body: { ticket: string; name: string; turns: Turn[] } }>(
     '/api/submit',
     limited,
@@ -62,7 +76,7 @@ export async function server(file: string, serve = true) {
       )
         throw Error()
       const { start, stage, mode } = s,
-        chart = stages[stage]
+        chart = deal(stage, s.position, false)
       if (Date.now() - start < chart.seconds * 1000 - 1000 || Date.now() - start > 900000)
         throw Error()
       const { score, best } = replay(chart, mode, turns)

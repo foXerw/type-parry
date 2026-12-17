@@ -90,8 +90,8 @@ export function Results({
             逐题复盘　{correct} / {s.count} 命中
           </summary>
           {run.turns.map((turn, i) => {
-            const c = cueAt(chart, stats),
-              r = judge(chart, mode, stats, turn)
+            const c = cueAt(run.chart, stats),
+              r = judge(run.chart, mode, stats, turn)
             stats = r.stats
             const delta = Math.round(turn.ms - Math.round(turn.ms / beat(chart)) * beat(chart))
             return (
@@ -121,7 +121,7 @@ export function Results({
             </button>
           </>
         ) : (
-          <p>本局仅计入本机榜。内置限时关卡全程不暂停且有得分时，可在联网状态下提交。</p>
+          <p>本局仅计入本机榜。内置节奏对线和自由回应全程不暂停且有得分时，可在联网状态下提交。</p>
         )}
         <div className="row resultButtons">
           <button className="primary" onClick={start}>
@@ -179,7 +179,7 @@ export function Board({ chart, mode }: Config) {
         </button>
         <button
           className={online ? 'on' : ''}
-          disabled={stage < 0 || m === 2}
+          disabled={stage < 0 || m >= 2}
           onClick={() => toggle(true)}
         >
           本服
@@ -237,7 +237,7 @@ export function Board({ chart, mode }: Config) {
         </tbody>
       </table>
       {!rows.length && <p>{notice || '暂无成绩，来拿首个纪录吧！'}</p>}
-      <p>每个关卡与模式分别保留前 30 条。训练和自制话谱仅参与本机榜。</p>
+      <p>每个关卡与模式分别保留前 30 条。轻松模式、训练和自制话谱仅参与本机榜。</p>
     </>
   )
 }

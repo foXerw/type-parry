@@ -1,3 +1,4 @@
+import { deal } from '../src/library/deck.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { stages } from '../src/charts.ts'
@@ -37,7 +38,7 @@ test('timing, miss reset and ignored taunts', () => {
     'perfect',
   )
 })
-function fullRun() {
+function fullRun(chart = stages[0]) {
   const turns: Turn[] = []
   let s = initial()
   while (s.ready + 2000 < 90000) {
@@ -62,8 +63,14 @@ test('server enforces time gate, scores replay once, stores no reply text and va
   t.after(async () => await app.close())
   const post = (url: string, payload: object) =>
     app.inject({ url: '/api/' + url, method: 'POST', payload })
-  const { ticket } = (await post('start', { stage: 0, mode: 0 })).json()
-  const { turns, s } = fullRun()
+  const position = { seed: 151, cursor: 1670 }
+  assert.equal(
+    (await post('start', { stage: 0, mode: 0, position: { seed: 0, cursor: 1 } })).statusCode,
+    400,
+  )
+  assert.equal((await post('start', { stage: 0, mode: 3, position })).statusCode, 400)
+  const { ticket } = (await post('start', { stage: 0, mode: 0, position })).json()
+  const { turns, s } = fullRun(deal(0, position, false))
   const payload = { ticket, turns, score: 999999, name: '新手' }
   assert.equal((await post('submit', payload)).statusCode, 400)
   t.mock.method(Date, 'now', () => new Date().getTime() + 93000)

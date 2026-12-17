@@ -19,7 +19,7 @@ import {
   Timer,
   Check,
   Music2,
-  Flame,
+  Feather,
   Maximize,
   Minimize,
 } from 'lucide-react'
@@ -30,6 +30,7 @@ import './styles.css'
 import { unlock, mix, settings, sound, play as playMusic } from './audio'
 import { tracks } from './score'
 import { stages, type Chart } from './charts'
+import { poolSize } from './library/deck'
 import { modes, type Mode } from './rules'
 import { get, put, boardKey, type Run, type RecordRow } from './store'
 import Game from './Game'
@@ -38,9 +39,10 @@ import { Workshop, Board, Results } from './Panels'
 const tips = [
   '照着模板输入，踩准节拍按回车',
   '按招式要求组织语言，每组关键词至少命中一个',
-  '不限时抄写模板，练习完整一轮',
+  '不限时抄写模板，内置关卡每轮 12 题',
+  '照着模板输入，每题多给 60% 时间，仅计本机榜',
 ]
-const icons = [Swords, MessagesSquare, Keyboard]
+const icons = [Swords, MessagesSquare, Keyboard, Feather]
 type Panel = '设置' | '玩法说明' | '排行榜' | '话谱工坊' | '选择模式' | '玩家资料'
 function MusicPreview({ chart, unmute }: { chart: Chart; unmute: () => void }) {
   const [listening, setListening] = useState(false)
@@ -253,6 +255,9 @@ function App() {
               <span className="slashes" />
               选择关卡 <small>STAGE SELECT</small>
               <i />
+              <small className="pool-count">
+                {custom ? custom.cues.length : poolSize} 条{custom ? '自制' : '内置'}语谱
+              </small>
               <button onClick={() => show('玩法说明')}>
                 <CircleHelp size={17} />
                 玩法说明
@@ -449,7 +454,11 @@ function App() {
                   节拍条两侧的光标在中央重合时按回车，前后 95 毫秒内获得
                   PERFECT。越快回应、连续命中越多，得分越高。遇到「完美无视」按 Tab。
                 </p>
-                <p>挑战按时间循环出题。Esc 可暂停，暂停后仅记本机成绩。</p>
+                <p>
+                  每关 {poolSize}{' '}
+                  条内置语谱，四种模式共享本机出题进度，整轮用完再循环。自制话谱按作者顺序播放。Esc
+                  可暂停，暂停后仅记本机成绩。
+                </p>
               </>
             )}
             {panel === '排行榜' && <Board {...{ chart, mode }} />}

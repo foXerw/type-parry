@@ -15,7 +15,7 @@ export type Chart = {
   beats: number
   cues: Cue[]
 }
-function line(text: string, reply: string, skill: string, keys: string, block = ''): Cue {
+export function line(text: string, reply: string, skill: string, keys: string, block = ''): Cue {
   return {
     text,
     reply,

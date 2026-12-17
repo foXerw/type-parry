@@ -1,3 +1,4 @@
+import { validPosition, deckVersion, type Position } from './library/deck'
 import { settings } from './audio'
 import type { Chart } from './charts'
 import type { Stats, Mode, Turn } from './rules'
@@ -21,6 +22,7 @@ export const fmt = (n: number) => n.toLocaleString('en-US')
 export const boardKey = (c: Chart, m: Mode) => 'records:' + m + ':' + JSON.stringify(c)
 export type RecordRow = { name: string; score: number; best: number; date: string }
 export type Run = {
+  chart: Chart
   stats: Stats
   turns: Turn[]
   elapsed: number
@@ -41,4 +43,24 @@ export async function api<T>(url: string, data?: unknown): Promise<T> {
   })
   if (!res.ok) throw Error('网络请求失败')
   return res.json()
+}
+
+// Only the deck seed and the next position are saved, never the typed answers.
+
+const inMemory = new Map<number, Position>()
+const deckKey = (stage: number) => 'deck:' + deckVersion + ':' + stage
+export function nextPosition(stage: number): Position {
+  const saved = get<Position | undefined>(deckKey(stage), undefined)
+  const local = inMemory.get(stage)
+  if (validPosition(saved) && (!local || saved.seed !== local.seed || saved.cursor >= local.cursor))
+    return saved
+  return local ?? { seed: crypto.getRandomValues(new Uint32Array(1))[0] || 1, cursor: 0 }
+}
+export function markSeen(stage: number, start: Position, seen: number) {
+  const position = { seed: start.seed, cursor: start.cursor + seen }
+  const saved = get<Position | undefined>(deckKey(stage), undefined)
+  if (validPosition(saved) && saved.seed === position.seed && saved.cursor >= position.cursor)
+    return
+  inMemory.set(stage, position)
+  put(deckKey(stage), position)
 }

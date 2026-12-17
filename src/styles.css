@@ -874,3 +874,16 @@ h1 {
     font-size: 11px;
   }
 }
+.section-title .pool-count {
+  color: #c8c6cc;
+  font-weight: 600;
+  font-size: 13px;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  padding: 0 10px 0 0;
+}
+@media (max-width: 700px) {
+  .section-title .pool-count {
+    display: none;
+  }
+}

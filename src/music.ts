@@ -122,7 +122,7 @@ export function band(
       solo = voice === 'lead'
     const sustain = t + len * unit,
       end = sustain + (bass ? 0.035 : solo ? 0.09 : 0.06)
-    const bright = solo ? 4400 : bass ? (stage === 2 ? 1350 : 800) : 3000
+    const bright = solo ? 4400 : bass ? (stage === 2 ? 1350 : 1160) : 3000
     filter.frequency.setValueAtTime(bright, t)
     filter.frequency.exponentialRampToValueAtTime(bass ? 190 : solo ? 1550 : 750, sustain)
     filter.Q.value = bass ? 2 : 0
@@ -150,6 +150,7 @@ export function band(
       osc('sine', 1, 0, 0.85)
       osc('sawtooth', 2, 0, 0.52)
       if (stage === 2) osc('sawtooth', 2, 22, 0.38)
+      else osc('sawtooth', 2, stage === 0 ? -19 : 14, 0.28)
     } else if (solo) {
       osc('sawtooth', 1, -8, 0.58)
       osc(stage === 2 ? 'square' : 'sawtooth', 1, 8, 0.44)
@@ -189,11 +190,39 @@ export function band(
       return
     }
     if (p === 4 || p === 12) hit('snare', t, stage === 2 ? 0.66 : 0.57)
+    // Keep the quarter-note pulse. Layer an answering break behind the first
+    // two tracks, leaving the original drum-and-bass chart untouched.
+    if (stage < 2 && !part.breakbeat) {
+      const sync = stage === 0 ? [3, 7, 11, 14] : [3, 6, 9, 13]
+      if (sync.includes(p)) {
+        hit(
+          'snare',
+          t + unit * 0.055,
+          p === sync[bar % 4] ? 0.23 : 0.115,
+          stage === 0 ? 1.26 : 1.48,
+        )
+      }
+      if (p === 10 && (bar % 2 || part.drop)) hit('kick', t, 0.46, 1.32)
+      if (p === 15 && bar % 4 === 3) hit('snare', t, 0.29, 1.13)
+      if (part.drop && p % 4 === 3) hit('hat', t + unit * 0.5, 0.11, 3.2)
+      if (stage === 0 && [3, 7, 10, 15].includes(p)) {
+        // Short, detuned bass answers between the main stabs.
+        note('stab', key + 12 + (p === 15 ? 7 : 0), t, 0.82, 0.255, -0.32)
+        note('stab', key + 12 + (p === 15 ? 7 : 0), t, 0.82, 0.21, 0.32)
+      }
+      if (stage === 1 && [2, 5, 9, 14].includes(p)) {
+        // Gated counter-melody against the held trance lead.
+        const n = chord[(bar + Math.floor(p / 4)) % 4]
+        note('stab', key + 24 + n, t, 1.22, 0.2, p < 8 ? -0.55 : 0.55)
+        note('arp', key + 36 + n, t, 0.9, 0.12, p < 8 ? 0.55 : -0.55)
+      }
+    }
     if (stage === 2 && [3, 9, 15].includes(p)) hit('snare', t, 0.16, 1.17)
     if (part.breakbeat && p >= 8) return
     if (combo >= 50 && [2, 10].includes(p)) hit('wash', t, 0.095, 3)
     if (p % 4 === 2) hit('hat', t, 0.19, stage === 1 ? 0.92 : 1.25)
-    else if (p % 2 === 0 || part.rush || stage === 2) hit('hat', t, p % 2 ? 0.062 : 0.105, 2.85)
+    else if (p % 2 === 0 || part.rush || stage === 2 || (stage === 0 ? p % 4 === 1 : p % 4 === 3))
+      hit('hat', t, p % 2 ? 0.062 : 0.105, 2.85)
 
     if (track.bass.includes(p)) {
       const jump = (stage === 0 && p % 8 === 3) || (stage === 1 && p % 4 === 3 && part.drop)
