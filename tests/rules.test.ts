@@ -1,0 +1,78 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { stages } from '../src/charts.ts'
+import { initial, judge, check, clean, validate, replay, cueAt, type Turn } from '../src/rules.ts'
+import { server } from '../server/index.ts'
+
+const chart = stages[0]
+test('official charts round trip and accept templates', () => {
+  for (const c of stages) {
+    const v = validate(JSON.parse(JSON.stringify(c)))
+    for (const q of v.cues)
+      if (!q.ignore) {
+        assert.equal(check(q, 0, q.reply + '！'), '')
+        assert.equal(check(q, 1, q.reply), '')
+      }
+  }
+  assert.equal(clean('，Ｈello！ 你 好。'), 'hello你好')
+})
+test('alternative response needs both groups and no excluded phrase', () => {
+  const q = chart.cues[0]
+  assert.equal(check(q, 1, '我去下路支援过'), '')
+  assert.ok(check(q, 1, '我去下路买装备'))
+  assert.ok(check(q, 1, '下路我没去支援'))
+  assert.ok(check(q, 1, '下路下路下路'))
+  assert.ok(check(q, 0, '我去下路支援过'))
+})
+test('timing, miss reset and ignored taunts', () => {
+  const t: Turn = { ms: 1095, value: chart.cues[0].reply, action: 'reply' }
+  const p = judge(chart, 0, initial(), t)
+  assert.equal(p.grade, 'perfect')
+  assert.equal(judge(chart, 0, initial(), { ...t, ms: 1096 }).grade, 'great')
+  const m = judge(chart, 0, p.stats, { ...t, ms: 2300 })
+  assert.equal(m.stats.combo, 0)
+  assert.equal(m.stats.best, t.value.length)
+  assert.equal(
+    judge(chart, 0, { ...initial(), count: 4 }, { ms: 1000, value: '', action: 'ignore' }).grade,
+    'perfect',
+  )
+})
+function fullRun() {
+  const turns: Turn[] = []
+  let s = initial()
+  while (s.ready + 2000 < 90000) {
+    const c = cueAt(chart, s)
+    const t: Turn = { ms: s.ready + 2000, value: c.reply, action: c.ignore ? 'ignore' : 'reply' }
+    turns.push(t)
+    s = judge(chart, 0, s, t).stats
+  }
+  return { turns, s }
+}
+test('replay rejects early finish, impossible actions and invalid charts', () => {
+  const { turns, s } = fullRun()
+  assert.deepEqual(replay(chart, 0, turns), s)
+  assert.throws(() => replay(chart, 0, turns.slice(0, 2)))
+  assert.throws(() => replay(chart, 0, [turns[0], ...turns]))
+  assert.throws(() => replay(chart, 0, [{ ms: 999, value: '', action: 'timeout' }, ...turns]))
+  assert.throws(() => validate({ ...chart, bpm: 0 }))
+  assert.throws(() => validate({ ...chart, cues: [] }))
+})
+test('server enforces time gate, scores replay once, stores no reply text and validates uploads', async (t) => {
+  const app = await server(':memory:', false)
+  t.after(async () => await app.close())
+  const post = (url: string, payload: object) =>
+    app.inject({ url: '/api/' + url, method: 'POST', payload })
+  const { ticket } = (await post('start', { stage: 0, mode: 0 })).json()
+  const { turns, s } = fullRun()
+  const payload = { ticket, turns, score: 999999, name: '新手' }
+  assert.equal((await post('submit', payload)).statusCode, 400)
+  t.mock.method(Date, 'now', () => new Date().getTime() + 93000)
+  assert.equal((await post('submit', payload)).json().score, s.score)
+  assert.equal((await post('submit', payload)).statusCode, 400)
+  const board = (await app.inject('/api/board?stage=0&mode=0')).json()
+  assert.equal(board.length, 1)
+  assert.equal(board[0].turns, undefined)
+  assert.equal((await post('charts', { ...chart, cues: [] })).statusCode, 400)
+  assert.equal((await post('charts', chart)).statusCode, 200)
+  assert.equal((await app.inject('/api/charts')).json()[0].chart.title, chart.title)
+})

@@ -1,0 +1,386 @@
+.game,
+.results {
+  position: relative;
+  min-height: 100svh;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  --hot: var(--o);
+}
+.heat1 {
+  --hot: #fc8aff;
+}
+.heat2 {
+  --hot: #ffd857;
+}
+.heat3 {
+  --hot: #58ffe6;
+}
+.back {
+  position: absolute;
+  inset: 0;
+  background: url('/art/stages.webp') no-repeat;
+  background-size: max(300%, 300vh) auto;
+  z-index: -1;
+}
+.back:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#07070cef, #07070b78 34%, #060409ce 76%, #08080bf7);
+}
+.hud {
+  gap: 18px;
+  padding: 0 5vw;
+  height: 72px;
+  background: #0b0a0ed9;
+}
+.hud strong {
+  font-size: 19px;
+}
+.hud span {
+  font-size: 14px;
+  color: var(--dim);
+}
+.hud b {
+  font: 700 26px var(--en);
+  margin-right: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  height: 4px;
+  background: #ffffff26;
+}
+.track i {
+  height: 100%;
+  background: var(--hot);
+  box-shadow: 0 0 15px var(--hot);
+}
+.field {
+  width: min(810px, 89vw);
+  margin: auto;
+  padding: 24px 0;
+}
+.scoreline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 800 italic clamp(28px, 3.3vw, 56px) var(--en);
+  text-shadow: 0 3px 5px #000;
+}
+.scoreline > div {
+  width: 30%;
+}
+.scoreline > div:last-child {
+  text-align: right;
+}
+.scoreline small,
+.resultScore small {
+  display: block;
+  font-size: 16px;
+  letter-spacing: 0.16em;
+  color: #ccc;
+}
+.scoreline .combo {
+  color: var(--hot);
+  font-size: clamp(72px, 8vw, 124px);
+  text-align: center;
+  line-height: 0.95;
+  animation: pop 0.23s;
+  text-shadow:
+    0 3px #000,
+    0 0 32px color-mix(in srgb, var(--hot) 55%, transparent);
+}
+.combo svg {
+  width: 0.44em;
+  height: 0.44em;
+}
+.combo small {
+  margin: 8px 0 0 0.75em;
+  color: inherit;
+  font-size: 0.22em;
+}
+@keyframes pop {
+  from {
+    transform: scale(1.18) rotate(-4deg);
+  }
+}
+.duel {
+  padding: 24px 5%;
+  background: linear-gradient(110deg, #15131afa, #0f0e16e8);
+  border: 1px solid #ffffff49;
+  border-left: 5px solid var(--hot);
+  margin: 26px 0 16px;
+  box-shadow: 0 12px 30px #0007;
+}
+.opponent,
+.guidance,
+.judge-stats,
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.opponent {
+  font-weight: bold;
+  color: var(--hot);
+  font-size: 15px;
+}
+.opponent em {
+  font: italic 800 18px var(--en);
+  color: #fff9;
+}
+.duel h2 {
+  font-size: clamp(20px, 2.25vw, 33px);
+  letter-spacing: 0.01em;
+  font-style: normal;
+  margin: 10px 0 28px;
+  overflow-wrap: anywhere;
+}
+.row {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.duel .row {
+  color: #ddd;
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+.duel .row span {
+  color: var(--hot);
+  font: 700 19px var(--en);
+}
+.target {
+  margin: 15px 0 1px;
+  font-weight: 800;
+  font-size: clamp(19px, 2.2vw, 31px);
+  letter-spacing: 0.09em;
+  color: #b4b2bc;
+  overflow-wrap: anywhere;
+}
+.keys {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.keys span {
+  padding: 5px 9px;
+  border: 1px solid;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.yes {
+  color: #70ffcb;
+}
+.wrong {
+  color: #ff3965;
+  text-decoration: underline;
+}
+.lane {
+  position: relative;
+  height: 22px;
+  margin: 20px 0;
+  background: repeating-linear-gradient(to right, #ffffff45 0 2px, transparent 2px 3.125%) 0
+    center/100% 50% no-repeat;
+  display: grid;
+  place-items: center;
+}
+.lane div {
+  position: absolute;
+  background: var(--hot);
+  height: 100%;
+  width: 7px;
+  transform: skew(-10deg);
+  box-shadow: 0 0 14px var(--hot);
+}
+.lane i {
+  transform: rotate(45deg);
+  border: 3px solid #fff;
+  height: 24px;
+  width: 24px;
+  box-shadow: 0 0 10px var(--hot);
+}
+.entry {
+  border: 2px solid var(--hot);
+  background: #0e0e13f5;
+  padding: 7px;
+  box-shadow: 0 0 25px #000b;
+}
+.entry b {
+  color: var(--hot);
+  padding-left: 15px;
+  font-size: 24px;
+}
+.entry input {
+  background: transparent;
+  border: 0;
+  outline: 0;
+  flex: 1;
+  font-size: clamp(16px, 1.7vw, 25px);
+  font-weight: 700;
+  caret-color: var(--hot);
+}
+.entry button {
+  padding: 0 25px;
+  background: var(--hot);
+  height: 54px;
+  color: black;
+  font-size: 18px;
+}
+.guidance,
+.judge-stats {
+  justify-content: center;
+  color: #b9b9c7;
+  font-size: 14px;
+  padding-top: 14px;
+}
+.judge-stats {
+  font: italic 800 18px var(--en);
+  letter-spacing: 0.06em;
+  gap: 35px;
+  padding: 0 0 28px;
+}
+.judge-stats span:first-child {
+  color: #ffbe60;
+}
+.judge-stats span:last-child {
+  color: #ff6475;
+}
+.veil,
+.flash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.veil .panel {
+  background: #1a191e;
+  width: min(400px, 95vw);
+  border-top: 3px solid var(--o);
+}
+.flash {
+  background: #08080dc9;
+  flex-direction: column;
+  pointer-events: none;
+  overflow: hidden;
+}
+.flash strong {
+  font: italic 900 clamp(90px, 13vw, 215px)/1 var(--en);
+  animation: slam 0.31s cubic-bezier(0.22, 0.81, 0.44, 1.33);
+  transform: rotate(-6deg);
+  color: white;
+  text-shadow:
+    0 5px var(--o),
+    0 0 44px var(--o);
+}
+.flash.perfect strong {
+  color: #fffde0;
+  text-shadow:
+    0 6px #ff7200,
+    0 0 40px #ffac1e;
+}
+.flash.miss strong {
+  color: #ff375f;
+  text-shadow: 0 2px 0 #000;
+}
+.flash b {
+  margin-top: 30px;
+  font-size: 25px;
+  text-align: center;
+}
+.flash i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 4px;
+  background: #fff4aa;
+  width: 9vw;
+  box-shadow: 0 0 18px #ff6d00;
+  animation: blast 0.58s both;
+  z-index: -1;
+}
+@keyframes slam {
+  from {
+    transform: scale(2) rotate(-14deg);
+    opacity: 0.1;
+  }
+}
+@keyframes blast {
+  from {
+    scale: 0.1;
+  }
+  to {
+    scale: 1.6;
+    opacity: 0;
+  }
+}
+.offset {
+  font: italic 800 19px var(--en);
+  letter-spacing: 0.04em;
+  margin-top: 14px;
+  color: #fcd497;
+}
+.strike {
+  position: absolute;
+  top: 52%;
+  animation: strike 0.45s both;
+  color: #fff3c4;
+  background: linear-gradient(90deg, transparent, #fe4d11 20%, #ff6e21 80%, transparent);
+  text-align: center;
+  text-shadow: 1px 2px #161419;
+  font-size: clamp(22px, 4vw, 66px);
+  font-weight: 900;
+  padding: 0 18%;
+  white-space: nowrap;
+}
+@keyframes strike {
+  0% {
+    transform: translate(-50vw, 23vh) rotate(-15deg) skew(-20deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: translate(62vw, -40vh) rotate(-15deg) skew(-20deg);
+    opacity: 0;
+  }
+}
+.flash:has(.strike) {
+  animation-name: flick;
+  animation-fill-mode: both;
+}
+@keyframes flick {
+  0% {
+    background: #11101a50;
+  }
+  16% {
+    background: #753c23ca;
+  }
+  36%,
+  80% {
+    background: #08080dc9;
+  }
+  100% {
+    background: #08080d22;
+  }
+}
+@media (max-height: 750px) and (min-width: 701px) {
+  .field {
+    padding: 14px 0;
+  }
+  .duel {
+    margin-top: 16px;
+    padding: 16px 5%;
+  }
+  .scoreline .combo {
+    font-size: 78px;
+  }
+  .judge-stats {
+    padding-bottom: 12px;
+  }
+}

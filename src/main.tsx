@@ -1,0 +1,422 @@
+import { useState, useEffect, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  AudioLines,
+  Volume2,
+  VolumeX,
+  Settings,
+  Gamepad2,
+  Trophy,
+  Boxes,
+  ChevronsRight,
+  ChevronDown,
+  CircleHelp,
+  X,
+  ChevronRight,
+  Swords,
+  MessagesSquare,
+  Keyboard,
+  Timer,
+  Check,
+  Music2,
+  Flame,
+  Maximize,
+  Minimize,
+} from 'lucide-react'
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/barlow-condensed/latin-800-italic.css'
+import '@fontsource/barlow-condensed/latin-900-italic.css'
+import './styles.css'
+import { unlock, mix, settings, sound } from './audio'
+import { stages, type Chart } from './charts'
+import { modes, type Mode } from './rules'
+import { get, put, boardKey, type Run, type RecordRow } from './store'
+import Game from './Game'
+import { Workshop, Board, Results } from './Panels'
+
+const tips = [
+  '照着模板输入，踩准节拍按回车',
+  '按招式要求组织语言，每组关键词至少命中一个',
+  '不限时抄写模板，练习完整一轮',
+]
+const icons = [Swords, MessagesSquare, Keyboard]
+type Panel = '设置' | '玩法说明' | '排行榜' | '话谱工坊' | '选择模式' | '玩家资料'
+function App() {
+  const [panel, show] = useState<Panel | null>(null)
+  const [stage, pick] = useState(0),
+    [mode, choose] = useState<Mode>(0),
+    [custom, setCustom] = useState<Chart>()
+  const [run, finish] = useState<Run>(),
+    [playing, play] = useState(false)
+  const [name, rename] = useState(get('name', '玩家 01'))
+  const [opts, set] = useState({ ...settings })
+  const [full, fullscreen] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const chart = custom ?? stages[stage],
+    Icon = icons[mode]
+  const start = () => {
+    unlock()
+    sound('select')
+    show(null)
+    finish(undefined)
+    play(true)
+  }
+  const update = (patch: Partial<typeof settings>) => {
+    Object.assign(settings, patch)
+    mix()
+    put('settings', settings)
+    set({ ...settings })
+  }
+  const select = (n: number) => {
+    setCustom(undefined)
+    pick(n)
+    sound('select')
+  }
+  useEffect(() => {
+    if (panel) dialog.current?.showModal()
+  }, [panel])
+  useEffect(() => {
+    function fs() {
+      fullscreen(!!document.fullscreenElement)
+    }
+    function key(e: KeyboardEvent) {
+      if (panel || playing || run || e.repeat || e.isComposing) return
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        start()
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        select((stage + (e.key === 'ArrowLeft' ? 2 : 1)) % 3)
+        ;(document.activeElement as HTMLElement)?.blur()
+      }
+    }
+    document.addEventListener('fullscreenchange', fs)
+    window.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('fullscreenchange', fs)
+      window.removeEventListener('keydown', key)
+    }
+  })
+  const volume = (
+    <button
+      title={opts.muted ? '开启声音' : '静音'}
+      onClick={() => {
+        unlock()
+        update({ muted: !opts.muted })
+        sound('select')
+      }}
+    >
+      {opts.muted ? <VolumeX /> : <Volume2 />}
+    </button>
+  )
+  return (
+    <div className={opts.reduced ? 'reduced' : ''} onPointerDown={unlock}>
+      {playing ? (
+        <Game
+          {...{ chart, mode, name, volume }}
+          official={!custom}
+          exit={() => play(false)}
+          end={(r) => {
+            const key = boardKey(chart, mode)
+            const row = {
+              name,
+              score: r.stats.score,
+              best: r.stats.best,
+              date: new Date().toISOString(),
+            }
+            put(
+              key,
+              [row, ...get<RecordRow[]>(key, [])].sort((a, b) => b.score - a.score).slice(0, 30),
+            )
+            finish(r)
+            play(false)
+          }}
+        />
+      ) : run ? (
+        <Results
+          {...{ run, chart, mode, start }}
+          exit={() => finish(undefined)}
+          board={() => show('排行榜')}
+        />
+      ) : (
+        <main className="home">
+          <header>
+            <div className="brand">
+              <img src="/mark.svg" alt="" />
+              TYPE <em>PARRY</em>
+            </div>
+            <nav>
+              <button className="active" onClick={() => select(0)}>
+                <Gamepad2 />
+                对战大厅
+              </button>
+              <button onClick={() => show('排行榜')}>
+                <Trophy />
+                排行榜
+              </button>
+              <button onClick={() => show('话谱工坊')}>
+                <Boxes />
+                话谱工坊
+              </button>
+            </nav>
+            <div className="tools">
+              {volume}
+              <button title="设置" onClick={() => show('设置')}>
+                <Settings />
+              </button>
+              <button className="identity" onClick={() => show('玩家资料')}>
+                <i className="avatar" />
+                <span>{name}</span>
+                <ChevronDown size={15} />
+              </button>
+            </div>
+          </header>
+          <div className="art" />
+          <div className="sparks">
+            {Array.from({ length: 22 }, (_, i) => (
+              <i
+                key={i}
+                style={{
+                  left: ((i * 43) % 100) + '%',
+                  top: 20 + ((i * 13) % 57) + '%',
+                  animationDelay: -i * 0.68 + 's',
+                }}
+              />
+            ))}
+          </div>
+          <section className="hero">
+            <div className="kicker">
+              <AudioLines /> RHYTHM TYPING <b>//</b> 节奏打字对决
+            </div>
+            <h1>
+              <img src="/art/title.svg" alt="键招拆招" />
+            </h1>
+            <div className="tagline">
+              以键为刃，以字还击<span>。</span>
+            </div>
+            <div className="actions">
+              <button className="primary start" onClick={start}>
+                <ChevronsRight strokeWidth={3} />
+                开始对战<kbd>ENTER</kbd>
+              </button>
+              <button className="secondary" onClick={() => show('选择模式')}>
+                <Icon />
+                {modes[mode]}
+                <ChevronDown size={17} />
+              </button>
+            </div>
+          </section>
+          <section className="stages">
+            <div className="section-title">
+              <span className="slashes" />
+              选择关卡 <small>STAGE SELECT</small>
+              <i />
+              <button onClick={() => show('玩法说明')}>
+                <CircleHelp size={17} />
+                玩法说明
+              </button>
+            </div>
+            <div className="cards">
+              {(custom ? [custom, ...stages] : stages).map((c) => {
+                const n = stages.indexOf(c),
+                  on = c === chart
+                return (
+                  <button
+                    key={n}
+                    aria-pressed={on}
+                    className={'card ' + (on ? 'selected' : '')}
+                    onClick={() => {
+                      if (n >= 0) select(n)
+                      else show('话谱工坊')
+                      ;(document.activeElement as HTMLElement)?.blur()
+                    }}
+                  >
+                    <div className="scene" style={{ backgroundPosition: c.art * 50 + '% 39%' }} />
+                    <div className="card-info">
+                      <div className="num">{n < 0 ? 'CUSTOM' : 'STAGE  0' + (n + 1)}</div>
+                      <strong>{c.title}</strong>
+                      <div className="meta">
+                        <span>
+                          <Music2 />
+                          {c.bpm} BPM
+                        </span>
+                        <span>
+                          <Timer />
+                          {mode === 2 ? '不限时' : c.seconds + 's'}
+                        </span>
+                      </div>
+                    </div>
+                    {on && (
+                      <i className="check">
+                        <Check size={17} strokeWidth={4} />
+                      </i>
+                    )}
+                    <div className="difficulty">
+                      {n < 0 ? '自制' : ['普通', '困难', '极限'][n]}
+                      <div>
+                        {[0, 1, 2, 3, 4].map((j) => (
+                          <i
+                            key={j}
+                            className={j < 2 + c.art + (c.art === 2 ? 1 : 0) ? 'lit' : ''}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+          <footer>
+            <span>
+              <kbd>←</kbd>
+              <kbd>→</kbd> 切换关卡
+            </span>
+            <span>
+              <kbd>ENTER</kbd> 开始对战
+            </span>
+            <i />
+            <span>TYPE PARRY　V0.1</span>
+            {document.fullscreenEnabled && (
+              <button
+                title="切换全屏"
+                onClick={() =>
+                  document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen()
+                }
+              >
+                {full ? <Minimize /> : <Maximize />}
+              </button>
+            )}
+          </footer>
+        </main>
+      )}
+      {panel && (
+        <dialog
+          ref={dialog}
+          onCancel={() => show(null)}
+          onClick={(e) => {
+            if (e.target === dialog.current) show(null)
+          }}
+          className={panel === '话谱工坊' ? 'wide' : ''}
+        >
+          <div className="panel">
+            <h2>
+              <span className="slashes" />
+              {panel}
+              <i />
+              <button title="关闭" onClick={() => show(null)}>
+                <X />
+              </button>
+            </h2>
+            {panel === '选择模式' &&
+              modes.map((m, i) => {
+                const I = icons[i]
+                return (
+                  <button
+                    key={m}
+                    className={'option ' + (mode === i ? 'on' : '')}
+                    onClick={() => {
+                      choose(i as Mode)
+                      show(null)
+                      sound('select')
+                    }}
+                  >
+                    <I />
+                    <span>
+                      {m}
+                      <small>{tips[i]}</small>
+                    </span>
+                    {mode === i ? <Check /> : <ChevronRight />}
+                  </button>
+                )
+              })}
+            {panel === '设置' && (
+              <>
+                <label>
+                  背景音乐{' '}
+                  <input
+                    type="range"
+                    value={opts.music}
+                    onChange={(e) => update({ music: +e.target.value, muted: false })}
+                  />
+                  {opts.music}
+                </label>
+                <label>
+                  打击音效{' '}
+                  <input
+                    type="range"
+                    value={opts.effects}
+                    onChange={(e) => {
+                      update({ effects: +e.target.value, muted: false })
+                      sound('key')
+                    }}
+                  />
+                  {opts.effects}
+                </label>
+                <label>
+                  减少动画与闪光{' '}
+                  <input
+                    type="checkbox"
+                    checked={opts.reduced}
+                    onChange={() => update({ reduced: !opts.reduced })}
+                  />
+                </label>
+                <label>游戏声音 {volume}</label>
+              </>
+            )}
+            {panel === '玩家资料' && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const v = String(new FormData(e.currentTarget).get('nick')).trim()
+                  if (v) {
+                    put('name', v)
+                    rename(v)
+                    show(null)
+                  }
+                }}
+              >
+                <label>
+                  玩家昵称
+                  <input name="nick" required maxLength={12} defaultValue={name} />
+                </label>
+                <p>用于本机纪录和主动提交的榜单成绩。建议使用游戏昵称。</p>
+                <button className="primary">保存</button>
+              </form>
+            )}
+            {panel === '玩法说明' && (
+              <>
+                <p>
+                  选择关卡和模式，倒数结束后用中文输入。拼音选词后再按 Enter
+                  提交，标点、空格和英文大小写不影响匹配。
+                </p>
+                {modes.map((m, i) => (
+                  <p key={m}>
+                    <b>{m}</b>　{tips[i]}。
+                  </p>
+                ))}
+                <p>
+                  节拍条两侧的光标在中央重合时按回车，前后 95 毫秒内获得
+                  PERFECT。越快回应、连续命中越多，得分越高。遇到「完美无视」按 Tab。
+                </p>
+                <p>挑战按时间循环出题。Esc 可暂停，暂停后仅记本机成绩。</p>
+              </>
+            )}
+            {panel === '排行榜' && <Board {...{ chart, mode }} />}
+            {panel === '话谱工坊' && (
+              <Workshop
+                select={(c) => {
+                  setCustom(c)
+                  show(null)
+                }}
+              />
+            )}
+          </div>
+        </dialog>
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

@@ -1,0 +1,150 @@
+.summary {
+  background: #101015f5;
+  padding: clamp(20px, 4vw, 52px);
+  border-top: 4px solid var(--o);
+  width: min(660px, 92vw);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.summary .kicker {
+  display: flex;
+}
+.resultScore {
+  font: italic 800 clamp(46px, 8vw, 90px) var(--en);
+}
+.rank {
+  font: italic 900 clamp(82px, 12vw, 145px) var(--en);
+  color: var(--o);
+  text-shadow: 2px 4px white;
+}
+.metrics {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font: italic 800 clamp(20px, 3.5vw, 36px) var(--en);
+}
+.metrics small {
+  display: block;
+  color: #b7b4ba;
+  font-size: clamp(12px, 1.5vw, 16px);
+}
+details,
+.review,
+.item {
+  border-top: 1px solid #ffffff28;
+  padding: 14px 0;
+  margin-top: 16px;
+}
+summary,
+.link {
+  cursor: pointer;
+  color: var(--light);
+  font-weight: 700;
+}
+.resultButtons {
+  margin-top: 28px;
+  justify-content: space-between;
+}
+.resultButtons button {
+  font-size: 15px;
+}
+.row svg,
+.link svg {
+  height: 19px;
+  width: 19px;
+}
+.tabs button {
+  padding: 8px 16px;
+  background: #2a292e;
+}
+.tabs .on {
+  background: var(--o);
+  color: #111;
+}
+.tabs {
+  margin-bottom: 15px;
+}
+.row select {
+  max-width: 60%;
+  font-size: 14px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 15px;
+  margin: 17px 0;
+  text-align: left;
+}
+td,
+th {
+  padding: 9px 4px;
+  border-bottom: 1px solid #ffffff26;
+  overflow-wrap: anywhere;
+}
+th {
+  color: #aaa;
+}
+tr:first-child td {
+  color: var(--o);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px 18px;
+}
+.grid label,
+.item label,
+.buttons label {
+  margin: 0;
+  font-size: 14px;
+  gap: 6px;
+}
+.grid input,
+.grid select,
+.edit input {
+  padding: 7px;
+}
+.grid select {
+  max-width: 72%;
+}
+.item {
+  gap: 12px;
+  border-bottom: 1px solid #ffffff28;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.edit label {
+  font-size: 14px;
+  margin: 10px 0;
+}
+.edit input {
+  max-width: none;
+  width: 60%;
+}
+.buttons {
+  gap: 20px;
+}
+@media (max-width: 700px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .grid label {
+    flex-direction: column;
+    align-items: start;
+  }
+  .grid input,
+  .grid select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .resultButtons .primary {
+    padding: 12px 16px;
+  }
+  .resultButtons button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .row select {
+    padding: 7px;
+  }
+}
