@@ -33,13 +33,11 @@ test('custom chart import, training, ignore, results, persistent leaderboard', a
   await p.getByText('话谱工坊').click()
   p.on('dialog', (d) => d.accept())
   const c = { ...stages[0], title: '测试话谱', cues: [stages[0].cues[0], stages[0].cues[4]] }
-  await p
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'sample.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(c)),
-    })
+  await p.locator('input[type=file]').setInputFiles({
+    name: 'sample.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(c)),
+  })
   await expect(p.locator('[role=status]')).toContainText('已载入')
   await p.getByText('上传本服').click()
   await expect(p.locator('[role=status]')).toContainText('已上传')
@@ -78,4 +76,36 @@ test('mobile and desktop layout, free response', async ({ page: p }) => {
   await p.waitForTimeout(200)
   await p.keyboard.press('Enter')
   await expect(p.locator('.scoreline')).toContainText('× 1')
+})
+
+test('preview plays the selected stage and closes silently', async ({ page }) => {
+  // Tap the actual output without replacing the browser's audio clock.
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+      if (args[0] instanceof AudioDestinationNode) {
+        const analyser = this.context.createAnalyser()
+        const data = new Float32Array(analyser.fftSize)
+        Reflect.apply(connect, this, [analyser])
+        Object.assign(window, {
+          peak: () => {
+            analyser.getFloatTimeDomainData(data)
+            return Math.max(...data.map(Math.abs))
+          },
+        })
+      }
+      return Reflect.apply(connect, this, args)
+    }
+  })
+  const peak = () => page.evaluate(() => (window as unknown as { peak: () => number }).peak())
+  await page.goto('/')
+  for (const [index, title] of ['Electro House', 'Trance', 'Drum & Bass'].entries()) {
+    await page.locator('.card').nth(index).click()
+    await page.getByTitle('设置').click()
+    await page.getByText('试听高潮段', { exact: false }).click()
+    await expect(page.locator('dialog')).toContainText(title)
+    await expect.poll(peak).toBeGreaterThan(0.04)
+    await page.keyboard.press('Escape')
+    await expect.poll(peak).toBeLessThan(0.0001)
+  }
 })

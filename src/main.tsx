@@ -27,7 +27,8 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow-condensed/latin-900-italic.css'
 import './styles.css'
-import { unlock, mix, settings, sound } from './audio'
+import { unlock, mix, settings, sound, play as playMusic } from './audio'
+import { tracks } from './score'
 import { stages, type Chart } from './charts'
 import { modes, type Mode } from './rules'
 import { get, put, boardKey, type Run, type RecordRow } from './store'
@@ -41,6 +42,47 @@ const tips = [
 ]
 const icons = [Swords, MessagesSquare, Keyboard]
 type Panel = '设置' | '玩法说明' | '排行榜' | '话谱工坊' | '选择模式' | '玩家资料'
+function MusicPreview({ chart, unmute }: { chart: Chart; unmute: () => void }) {
+  const [listening, setListening] = useState(false)
+  useEffect(() => {
+    if (!listening) return
+    // Start with the drum fill before the first drop.
+    const barMs = 240000 / chart.bpm
+    const stop = playMusic(chart.bpm, chart.art, barMs * 7, () => 50, Infinity)
+    const timer = setTimeout(() => setListening(false), barMs * 8)
+    const hide = () => {
+      if (document.hidden) setListening(false)
+    }
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      stop()
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [listening, chart])
+  return (
+    <button
+      className={'option ' + (listening ? 'on' : '')}
+      aria-pressed={listening}
+      onClick={() => {
+        if (!listening) {
+          unlock()
+          unmute()
+        }
+        setListening(!listening)
+      }}
+    >
+      <AudioLines />
+      <span>
+        {listening ? '停止试听' : '试听高潮段'}
+        <small>
+          {tracks[chart.art].title} · {chart.bpm} BPM
+        </small>
+      </span>
+      <Music2 />
+    </button>
+  )
+}
 function App() {
   const [panel, show] = useState<Panel | null>(null)
   const [stage, pick] = useState(0),
@@ -334,6 +376,12 @@ function App() {
               })}
             {panel === '设置' && (
               <>
+                <MusicPreview
+                  chart={chart}
+                  unmute={() => {
+                    if (opts.muted) update({ muted: false })
+                  }}
+                />
                 <label>
                   背景音乐{' '}
                   <input

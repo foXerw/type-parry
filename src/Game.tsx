@@ -120,7 +120,7 @@ function Match({
       unlock()
       session.paused = false
       session.base = clock() - session.frozen
-      session.stop = play(chart.bpm, chart.art, session.frozen, () => session.stats.combo)
+      session.stop = play(chart.bpm, chart.art, session.frozen, () => session.stats.combo, total)
       pause(false)
       requestAnimationFrame(focus)
     } else {
@@ -182,7 +182,7 @@ function Match({
         })
         .catch(() => {})
     session.base = clock() + 4 * b
-    session.stop = play(chart.bpm, chart.art, -4 * b, () => session.stats.combo)
+    session.stop = play(chart.bpm, chart.art, -4 * b, () => session.stats.combo, total)
     let frame = 0
     function loop() {
       if (session.done) return
