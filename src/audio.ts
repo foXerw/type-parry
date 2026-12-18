@@ -1,12 +1,13 @@
 import { band, prepare } from './music'
-import { tracks } from './score'
+import { effects } from './effects'
 
-let rewardRoot = 392
-// Schedule sixteenth notes against the audio clock, independently of rendering.
-let ctx: AudioContext | undefined, music: GainNode, fx: GainNode, noise: AudioBuffer
+let ctx: AudioContext | undefined, music: GainNode, fx: GainNode
+let menu: ReturnType<typeof effects> | undefined
+let fanfare: ReturnType<typeof effects> | undefined
 export const settings = {
   music: 46,
   effects: 68,
+  keys: true,
   muted: false,
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
 }
@@ -19,7 +20,7 @@ export function mix() {
 export function unlock() {
   if (!window.AudioContext) return
   if (!ctx) {
-    ctx = new AudioContext()
+    ctx = new AudioContext({ latencyHint: 'interactive' })
     music = ctx.createGain()
     fx = ctx.createGain()
     const compressor = ctx.createDynamicsCompressor()
@@ -34,72 +35,35 @@ export function unlock() {
     const headroom = ctx.createGain()
     headroom.gain.value = 0.82
     compressor.connect(headroom).connect(ctx.destination)
-    noise = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate)
-    const data = noise.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    menu = effects(ctx, fx, 0, 120)
     mix()
   }
   void ctx.resume()
 }
-function tone(
-  bus: GainNode,
-  t: number,
-  hz: number,
-  duration: number,
-  v: number,
-  type: OscillatorType = 'sine',
-  end = hz,
-) {
-  if (!ctx) return
-  const o = ctx.createOscillator(),
-    env = ctx.createGain()
-  o.type = type
-  o.frequency.setValueAtTime(hz, t)
-  o.frequency.exponentialRampToValueAtTime(end, t + duration)
-  env.gain.setValueAtTime(0.0001, t)
-  env.gain.exponentialRampToValueAtTime(v, t + 0.005)
-  env.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-  o.connect(env).connect(bus)
-  o.start(t)
-  o.stop(t + duration)
+export function sound(name: 'select' | 'key') {
+  if (ctx) menu?.[name](ctx.currentTime)
 }
-function hat(bus: GainNode, t: number, v: number, len: number, freq = 6800) {
+export function finishSound(stage: number, bpm: number, full: boolean) {
   if (!ctx) return
-  const src = ctx.createBufferSource(),
-    env = ctx.createGain(),
-    filter = ctx.createBiquadFilter()
-  filter.type = 'highpass'
-  filter.frequency.value = freq
-  src.buffer = noise
-  env.gain.setValueAtTime(v, t)
-  env.gain.exponentialRampToValueAtTime(0.0001, t + len)
-  src.connect(filter).connect(env).connect(bus)
-  src.start(t)
-  src.stop(t + len)
+  fanfare?.stop()
+  fanfare = effects(ctx, fx, stage, bpm)
+  fanfare.finish(ctx.currentTime, full)
 }
-export function sound(name: string, n = 0) {
+
+export const demos = ['敲键', '无视', 'MISS', 'GREAT', 'PERFECT', '100 连击'] as const
+export function preview(stage: number, bpm: number, demo: (typeof demos)[number]) {
   if (!ctx) return
+  const kit = effects(ctx, fx, stage, bpm)
   const t = ctx.currentTime
-  if (name === 'key') {
-    hat(fx, t, 0.24, 0.048, 2400)
-    tone(fx, t, 530 + (n % 5) * 75, 0.07, 0.11, 'triangle', 290)
-    return
+  if (demo === '敲键') {
+    for (let i = 0; i < 5; i++) kit.key(t + i * 0.082, 30)
+    kit.ready(t + 0.34)
+  } else {
+    const grade = demo === 'MISS' ? 'miss' : demo === 'GREAT' ? 'great' : 'perfect'
+    const [before, after] = demo === '100 连击' ? [96, 103] : demo === 'MISS' ? [32, 0] : [0, 6]
+    kit.judge(t, grade, demo === '无视' ? 'ignore' : 'reply', before, after)
   }
-  if (name === 'miss') {
-    tone(fx, t, 150, 0.32, 0.22, 'sawtooth', 35)
-    return
-  }
-  if (name === 'select' || name === 'count') {
-    tone(fx, t, name === 'count' ? 880 : 550, 0.13, 0.18, 'triangle', 730)
-    return
-  }
-  hat(fx, t, 0.38, 0.19, 1700)
-  tone(fx, t, 240, 0.22, 0.55, 'sine', 42)
-  const notes =
-    name === 'end' ? [0, 4, 7, 12, 16, 19] : name === 'perfect' ? [0, 7, 12, 16] : [0, 7]
-  notes.forEach((a, i) =>
-    tone(fx, t + i * 0.052, rewardRoot * 2 ** (a / 12), 0.35, 0.17, 'triangle'),
-  )
+  return kit.stop
 }
 export const clock = () => (ctx ? ctx.currentTime * 1000 : performance.now())
 export function play(
@@ -109,12 +73,13 @@ export function play(
   combo: () => number,
   durationMs: number,
 ) {
-  if (!ctx) return () => {}
+  if (!ctx) return
+  fanfare?.stop()
   const bus = ctx.createGain()
   bus.connect(music)
-  // Resolve the hit jingle to the relative major of the battle track.
-  rewardRoot = 440 * 2 ** ((tracks[stage].tonic + 39 - 69) / 12)
+  const kit = effects(ctx, fx, stage, bpm, bus)
   const song = band(ctx, bus, bpm, stage, durationMs)
+  // Schedule sixteenth notes against the audio clock, independently of rendering.
   const unit = 15 / bpm,
     start = ctx.currentTime - elapsed / 1000
   let i = Math.ceil(elapsed / 1000 / unit)
@@ -125,7 +90,7 @@ export function play(
     for (; start + i * unit < now + 0.12; i++) {
       const t = start + i * unit
       if (i < 0) {
-        if (i % 4 === 0) tone(bus, t, 880, 0.12, 0.32, 'triangle')
+        if (i % 4 === 0) kit.count(t, -i / 4)
         continue
       }
       song.step(i, t, combo())
@@ -133,9 +98,13 @@ export function play(
   }
   tick()
   const timer = setInterval(tick, 25)
-  return () => {
-    clearInterval(timer)
-    song.stop()
-    bus.disconnect()
+  return {
+    kit,
+    stop: () => {
+      clearInterval(timer)
+      song.stop()
+      bus.disconnect()
+      kit.stop()
+    },
   }
 }

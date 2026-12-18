@@ -29,7 +29,7 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow-condensed/latin-900-italic.css'
 import './styles.css'
-import { unlock, mix, settings, sound, play as playMusic } from './audio'
+import { unlock, mix, settings, sound, demos, preview, play as playMusic } from './audio'
 import { tracks } from './score'
 import { stages, type Chart } from './charts'
 import { poolSize } from './library/deck'
@@ -52,14 +52,14 @@ function MusicPreview({ chart, unmute }: { chart: Chart; unmute: () => void }) {
     if (!listening) return
     // Start with the drum fill before the first drop.
     const barMs = 240000 / chart.bpm
-    const stop = playMusic(chart.bpm, chart.art, barMs * 7, () => 50, Infinity)
+    const playback = playMusic(chart.bpm, chart.art, barMs * 7, () => 50, Infinity)
     const timer = setTimeout(() => setListening(false), barMs * 8)
     const hide = () => {
       if (document.hidden) setListening(false)
     }
     document.addEventListener('visibilitychange', hide)
     return () => {
-      stop()
+      playback?.stop()
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', hide)
     }
@@ -85,6 +85,45 @@ function MusicPreview({ chart, unmute }: { chart: Chart; unmute: () => void }) {
       </span>
       <Music2 />
     </button>
+  )
+}
+function EffectPads({ chart, unmute }: { chart: Chart; unmute: () => void }) {
+  const stop = useRef<ReturnType<typeof preview>>(undefined)
+  useEffect(() => {
+    function silence() {
+      stop.current?.()
+    }
+    const hide = () => {
+      if (document.hidden) silence()
+    }
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      silence()
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [chart])
+  return (
+    <div className="effect-pads" role="group" aria-label="试听打击音效">
+      {demos.map((demo, i) => {
+        const Icon = [Keyboard, Feather, X, Swords, AudioLines, ChevronsRight][i]
+        return (
+          <button
+            type="button"
+            title={'试听' + demo}
+            key={demo}
+            onClick={() => {
+              unlock()
+              unmute()
+              stop.current?.()
+              stop.current = preview(chart.art, chart.bpm, demo)
+            }}
+          >
+            <Icon size={15} />
+            {demo}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 function App() {
@@ -434,6 +473,20 @@ function App() {
                     }}
                   />
                   {opts.effects}
+                </label>
+                <EffectPads
+                  chart={chart}
+                  unmute={() => {
+                    if (opts.muted) update({ muted: false })
+                  }}
+                />
+                <label>
+                  逐键音效
+                  <input
+                    type="checkbox"
+                    checked={opts.keys}
+                    onChange={() => update({ keys: !opts.keys })}
+                  />
                 </label>
                 <label>
                   减少动画与闪光{' '}

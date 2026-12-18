@@ -1,3 +1,4 @@
+import { milestone } from '../src/effects.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tracks, section } from '../src/score.ts'
@@ -36,4 +37,22 @@ test('successively unlock bonus parts without changing the beat', () => {
     assert.equal(section(1, 45, n - 1)[layer], false)
     assert.equal(section(1, 45, n)[layer], true)
   }
+})
+test('combo audio follows the highest newly crossed milestone exactly once', () => {
+  for (const [before, after, level] of [
+    [0, 11, 0],
+    [9, 12, 12],
+    [12, 13, 0],
+    [23, 31, 30],
+    [8, 32, 30],
+    [39, 51, 50],
+    [50, 99, 0],
+    [90, 101, 100],
+    [100, 100, 0],
+    [149, 150, 150],
+    [180, 208, 200],
+    [250, 0, 0],
+    [0, 52, 50],
+  ])
+    assert.equal(milestone(before, after), level)
 })

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { draw, deckVersion } from '../src/library/deck.ts'
 import { stages } from '../src/charts.ts'
 
@@ -85,13 +85,14 @@ test('mobile and desktop layout, free response', async ({ page: p }) => {
   await expect(p.locator('.scoreline')).toContainText('× 1')
 })
 
-test('preview plays the selected stage and closes silently', async ({ page }) => {
+async function listen(page: Page) {
   // Tap the actual output without replacing the browser's audio clock.
   await page.addInitScript(() => {
     const connect = AudioNode.prototype.connect
     AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
       if (args[0] instanceof AudioDestinationNode) {
         const analyser = this.context.createAnalyser()
+        analyser.fftSize = 8192
         const data = new Float32Array(analyser.fftSize)
         Reflect.apply(connect, this, [analyser])
         Object.assign(window, {
@@ -104,8 +105,11 @@ test('preview plays the selected stage and closes silently', async ({ page }) =>
       return Reflect.apply(connect, this, args)
     }
   })
-  const peak = () => page.evaluate(() => (window as unknown as { peak: () => number }).peak())
   await page.goto('/')
+  return () => page.evaluate(() => (window as unknown as { peak: () => number }).peak())
+}
+test('preview plays the selected stage and closes silently', async ({ page }) => {
+  const peak = await listen(page)
   for (const [index, title] of ['Electro House', 'Trance', 'Drum & Bass'].entries()) {
     await page.locator('.card').nth(index).click()
     await page.getByTitle('设置').click()
@@ -196,4 +200,74 @@ test('intensity preview, stage preferences, training tips and separate local boa
   await expect(p.locator('tbody tr')).toHaveCount(1)
   await select.selectOption('5')
   await expect(p.locator('tbody tr')).toHaveCount(0)
+})
+
+test('effect pads play at the selected mix, stop on close and respect zero volume', async ({
+  page,
+}) => {
+  const peak = await listen(page)
+  await page.setViewportSize({ width: 375, height: 800 })
+  const open = page.getByTitle('设置')
+  const pads = page.getByRole('group', { name: '试听打击音效' }).getByRole('button')
+  await open.click()
+  await expect(pads).toHaveCount(6)
+  for (const button of await pads.all()) {
+    await expect.poll(peak).toBeLessThan(0.0001)
+    await button.click()
+    await expect.poll(peak, { intervals: [20, 40, 60] }).toBeGreaterThan(0.035)
+    expect(await peak()).toBeLessThan(1)
+  }
+  await page.keyboard.press('Escape')
+  await expect.poll(peak, { timeout: 650, intervals: [50] }).toBeLessThan(0.0001)
+  await open.click()
+  await page.getByRole('slider', { name: /打击音效/ }).fill('0')
+  await pads.last().click()
+  await page.waitForTimeout(150)
+  expect(await peak()).toBe(0)
+})
+
+test('IME key presses can be muted separately, without losing ready and hit sounds', async ({
+  page,
+}) => {
+  const peak = await listen(page)
+  const field = page.getByLabel('回应', { exact: true })
+  const keys = page.getByLabel('逐键音效')
+  await page.getByTitle('设置').click()
+  await page.getByLabel(/背景音乐/).fill('0')
+  await page.keyboard.press('Escape')
+  for (const enabled of [true, false]) {
+    await page.locator('.start').click()
+    await expect(field).toBeEditable()
+    await expect.poll(peak).toBeLessThan(0.0001)
+    await field.dispatchEvent('compositionstart')
+    await field.dispatchEvent('keydown', {
+      code: 'KeyN',
+      key: 'Process',
+      isComposing: true,
+      keyCode: 229,
+    })
+    if (enabled) await expect.poll(peak, { intervals: [20] }).toBeGreaterThan(0.03)
+    await field.fill(await page.locator('.target').innerText())
+    if (!enabled) {
+      await page.waitForTimeout(90)
+      expect(await peak()).toBe(0)
+    }
+    await expect.poll(peak).toBeLessThan(0.0001)
+    await field.dispatchEvent('compositionend')
+    await expect.poll(peak, { intervals: [20] }).toBeGreaterThan(0.02)
+    await expect.poll(peak).toBeLessThan(0.0001)
+    await page.keyboard.press('Enter')
+    await expect.poll(peak, { intervals: [20] }).toBeGreaterThan(0.065)
+    await page.keyboard.press('Escape')
+    await expect.poll(peak).toBeLessThan(0.0001)
+    await page.getByText('回到大厅').click()
+    if (enabled) {
+      await page.getByTitle('设置').click()
+      await keys.uncheck()
+      await page.reload()
+      await page.getByTitle('设置').click()
+      await expect(keys).not.toBeChecked()
+      await page.keyboard.press('Escape')
+    }
+  }
 })

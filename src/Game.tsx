@@ -26,7 +26,7 @@ import {
   type Mode,
   type Turn,
 } from './rules'
-import { clock, play, sound, unlock, settings } from './audio'
+import { clock, play, finishSound, unlock, settings } from './audio'
 import { deal } from './library/deck'
 import { api, fmt, nextPosition, markSeen, type Run } from './store'
 import './game.css'
@@ -83,7 +83,8 @@ function Match({
     retries: 0,
     paused: false,
     invalidated: false,
-    stop: () => {},
+    playback: undefined as ReturnType<typeof play>,
+    readyTone: false,
     ticket: '',
   }).current
   const c = cueAt(chart, s),
@@ -110,14 +111,29 @@ function Match({
   function focus() {
     if (!session.paused) input.current?.focus({ preventScroll: true })
   }
+  function tap(erase = false) {
+    if (settings.keys && !session.paused && !pending && !c.ignore)
+      session.playback?.kit.key(clock() / 1000, s.combo, erase)
+  }
+  function edit(v: string, erasing = false) {
+    type(v)
+    warn('')
+    // Virtual keyboards may only emit input events. Never assess uncommitted pinyin.
+    tap(erasing)
+    if (ime.current || pending || session.paused || c.ignore) return
+    const ready = !check(c, mode, v)
+    if (ready && !session.readyTone) session.playback?.kit.ready(clock() / 1000)
+    session.readyTone = ready
+  }
   function stop() {
-    session.stop()
+    session.playback?.stop()
     session.done = true
   }
   function finish() {
     if (session.done) return
     stop()
-    sound('end')
+    const { count, miss } = session.stats
+    finishSound(chart.art, chart.bpm, count > 0 && !miss && !session.retries)
     end({
       chart,
       name,
@@ -134,7 +150,13 @@ function Match({
       unlock()
       session.paused = false
       session.base = clock() - session.frozen
-      session.stop = play(chart.bpm, chart.art, session.frozen, () => session.stats.combo, total)
+      session.playback = play(
+        chart.bpm,
+        chart.art,
+        session.frozen,
+        () => session.stats.combo,
+        total,
+      )
       pause(false)
       requestAnimationFrame(focus)
     } else {
@@ -142,7 +164,7 @@ function Match({
       session.paused = true
       session.invalidated = true
       session.ticket = ''
-      session.stop()
+      session.playback?.stop()
       pause(true)
       ime.current = false
     }
@@ -152,8 +174,14 @@ function Match({
     const oldCombo = session.stats.combo
     session.stats = result.stats
     session.turns.push(t)
-    if (result.stats.combo >= Math.ceil((oldCombo + 1) / 50) * 50) sound('end')
-    else sound(result.grade)
+    session.readyTone = false
+    session.playback?.kit.judge(
+      clock() / 1000,
+      result.grade,
+      t.action,
+      oldCombo,
+      result.stats.combo,
+    )
     attempt(false)
     show(result)
     display(result.stats)
@@ -181,7 +209,7 @@ function Match({
       errors(++session.retries)
       attempt(true)
       warn('检查模板后再试 · 已重试 ' + session.retries + ' 次')
-      sound('miss')
+      session.playback?.kit.judge(clock() / 1000, 'miss', action, 0, 0)
       focus()
       return
     }
@@ -196,7 +224,7 @@ function Match({
         })
         .catch(() => {})
     session.base = clock() + 4 * b
-    session.stop = play(chart.bpm, chart.art, -4 * b, () => session.stats.combo, total)
+    session.playback = play(chart.bpm, chart.art, -4 * b, () => session.stats.combo, total)
     let frame = 0
     function loop() {
       if (session.done) return
@@ -363,8 +391,7 @@ function Match({
             onCompositionStart={() => (ime.current = true)}
             onCompositionEnd={(e) => {
               ime.current = false
-              type(e.currentTarget.value)
-              sound('key')
+              edit(e.currentTarget.value)
             }}
             onPaste={(e) => {
               if (!training) {
@@ -373,12 +400,17 @@ function Match({
               }
             }}
             onDrop={(e) => e.preventDefault()}
-            onChange={(e) => {
-              type(e.target.value)
-              warn('')
-              if (!ime.current) sound('key', e.target.value.length)
-            }}
+            onChange={(e) =>
+              edit(e.target.value, (e.nativeEvent as InputEvent).inputType?.startsWith('delete'))
+            }
             onKeyDown={(e) => {
+              if (
+                !e.ctrlKey &&
+                !e.metaKey &&
+                !e.altKey &&
+                /^(Key[A-Z]|Digit[0-9]|Space|Backspace|Delete)$/.test(e.code)
+              )
+                tap(e.code === 'Backspace' || e.code === 'Delete')
               if (
                 e.key === 'Enter' &&
                 !e.repeat &&

@@ -1,6 +1,7 @@
 import type { Chart, Cue } from './charts.ts'
 export const modes = ['节奏对线', '自由回应', '键盘训练', '轻松对线'] as const
 export type Mode = 0 | 1 | 2 | 3
+export type Grade = 'miss' | 'perfect' | 'great'
 export type Turn = { ms: number; value: string; action: 'reply' | 'ignore' | 'timeout' }
 export type Stats = {
   score: number
@@ -65,7 +66,7 @@ export function judge(chart: Chart, mode: Mode, s: Stats, t: Turn) {
           : '需要回应'
         : check(c, mode, t.value)
   const accurate = Math.abs(t.ms / b - Math.round(t.ms / b)) * b <= 95
-  const grade = why ? 'miss' : mode === 2 || accurate ? 'perfect' : 'great'
+  const grade: Grade = why ? 'miss' : mode === 2 || accurate ? 'perfect' : 'great'
   const chars = why || c.ignore ? 0 : [...clean(t.value)].length
   const combo = why ? 0 : s.combo + (c.ignore ? 1 : mode === 1 ? [...clean(c.reply)].length : chars)
   const chain = why ? 0 : s.chain + 1

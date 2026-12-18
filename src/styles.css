@@ -887,3 +887,29 @@ h1 {
     display: none;
   }
 }
+
+.effect-pads {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.effect-pads button {
+  font-size: 14px;
+  padding: 10px 0;
+  border: 1px solid #40404b;
+  background: #222229;
+}
+.effect-pads svg {
+  color: var(--light);
+}
+.effect-pads button:active,
+.effect-pads button:hover {
+  border-color: var(--o);
+  background: #32201e;
+}
+@media (max-width: 440px) {
+  .effect-pads button {
+    font-size: 12px;
+    gap: 4px;
+  }
+}
