@@ -1,3 +1,4 @@
+import { label, levels, standard, explain, type Level } from './dialogue/levels'
 import { useEffect, useState } from 'react'
 import {
   Download,
@@ -17,9 +18,10 @@ import { type Chart, stages, type Cue } from './charts'
 import { api, get, put, fmt, boardKey, type Run, type RecordRow } from './store'
 import { beat, modes, validate, judge, initial, cueAt, type Mode } from './rules'
 import './panels.css'
-type Config = { chart: Chart; mode: Mode }
+type Config = { chart: Chart; mode: Mode; level: Level }
 export function Results({
   run,
+  level,
   chart,
   mode,
   start,
@@ -57,6 +59,7 @@ export function Results({
       <div className="summary">
         <div className="kicker">
           RESULT　//　{chart.title}　·　{modes[mode]}
+          {stages.includes(chart) && '　·　' + label(level)}
         </div>
         <div className="row">
           <div className="resultScore">
@@ -87,7 +90,7 @@ export function Results({
         </p>
         <details>
           <summary>
-            逐题复盘　{correct} / {s.count} 命中
+            逐题复盘{stages.includes(chart) && '与沟通技巧'}　{correct} / {s.count} 命中
           </summary>
           {run.turns.map((turn, i) => {
             const c = cueAt(run.chart, stats),
@@ -101,11 +104,25 @@ export function Results({
                 </b>{' '}
                 {c.text}
                 <p>
-                  {turn.action === 'ignore' ? '无视' : turn.value || '未回应'}　
+                  你的回应　{turn.action === 'ignore' ? '跳过' : turn.value || '未回应'}　
                   {r.why ||
                     (mode !== 2 ? (delta > 0 ? '晚了 ' : '提前 ') + Math.abs(delta) + ' ms' : '')}
                 </p>
-                {r.why && <p>示范　{c.ignore ? '按 Tab 无视' : c.reply}</p>}
+                {(r.why || mode === 1) && (
+                  <p>
+                    示范　
+                    {c.ignore
+                      ? c.skill === '给对方空间'
+                        ? '按 Tab 给对话留白'
+                        : '按 Tab 无视'
+                      : c.reply}
+                  </p>
+                )}
+                {stages.includes(chart) && (
+                  <aside className="mentor">
+                    <b>{c.skill}</b>　{explain(c.skill)}
+                  </aside>
+                )}
               </div>
             )
           })}
@@ -141,23 +158,25 @@ export function Results({
     </main>
   )
 }
-export function Board({ chart, mode }: Config) {
+export function Board({ chart, mode, level }: Config) {
+  const [filter, change] = useState(level)
   const [c, set] = useState(chart),
     [m, pick] = useState(mode),
     [online, toggle] = useState(false)
   const [rows, load] = useState<RecordRow[]>([]),
     [notice, note] = useState('')
   const stage = stages.indexOf(c)
+  const tier = stage < 0 ? standard : filter
   useEffect(() => {
     let live = true
     load([])
     note('')
     if (!online) {
-      load(get(boardKey(c, m), []))
+      load(get(boardKey(c, m, tier), []))
       return
     }
     note('读取中…')
-    api<RecordRow[]>('board?stage=' + stage + '&mode=' + m)
+    api<RecordRow[]>('board?stage=' + stage + '&mode=' + m + '&level=' + tier)
       .then((r) => {
         if (live) {
           load(r)
@@ -170,7 +189,7 @@ export function Board({ chart, mode }: Config) {
     return () => {
       live = false
     }
-  }, [c, m, online])
+  }, [c, m, online, tier])
   return (
     <>
       <div className="row tabs">
@@ -215,6 +234,19 @@ export function Board({ chart, mode }: Config) {
             </option>
           ))}
         </select>
+        {stage >= 0 && (
+          <select
+            aria-label="激烈程度"
+            value={filter}
+            onChange={(e) => change(Number(e.target.value) as Level)}
+          >
+            {levels.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <table>
         <thead>
@@ -237,7 +269,7 @@ export function Board({ chart, mode }: Config) {
         </tbody>
       </table>
       {!rows.length && <p>{notice || '暂无成绩，来拿首个纪录吧！'}</p>}
-      <p>每个关卡与模式分别保留前 30 条。轻松模式、训练和自制话谱仅参与本机榜。</p>
+      <p>按关卡、模式和激烈程度分别保留前 30 条。轻松模式、训练和自制话谱仅参与本机榜。</p>
     </>
   )
 }

@@ -1,3 +1,4 @@
+import { standard, type Level } from './dialogue/levels'
 import { validPosition, deckVersion, type Position } from './library/deck'
 import { settings } from './audio'
 import type { Chart } from './charts'
@@ -19,7 +20,8 @@ export function put(key: string, v: unknown) {
 }
 Object.assign(settings, get('settings', {}))
 export const fmt = (n: number) => n.toLocaleString('en-US')
-export const boardKey = (c: Chart, m: Mode) => 'records:' + m + ':' + JSON.stringify(c)
+export const boardKey = (c: Chart, m: Mode, level: Level = standard) =>
+  'records:' + m + ':' + (level === standard ? '' : 'level' + level + ':') + JSON.stringify(c)
 export type RecordRow = { name: string; score: number; best: number; date: string }
 export type Run = {
   chart: Chart
@@ -47,20 +49,23 @@ export async function api<T>(url: string, data?: unknown): Promise<T> {
 
 // Only the deck seed and the next position are saved, never the typed answers.
 
-const inMemory = new Map<number, Position>()
-const deckKey = (stage: number) => 'deck:' + deckVersion + ':' + stage
-export function nextPosition(stage: number): Position {
-  const saved = get<Position | undefined>(deckKey(stage), undefined)
-  const local = inMemory.get(stage)
+const inMemory = new Map<string, Position>()
+const deckKey = (stage: number, level: Level) =>
+  'deck:' + deckVersion + ':' + stage + (level === standard ? '' : ':' + level)
+export function nextPosition(stage: number, level: Level): Position {
+  const key = deckKey(stage, level)
+  const saved = get<Position | undefined>(key, undefined)
+  const local = inMemory.get(key)
   if (validPosition(saved) && (!local || saved.seed !== local.seed || saved.cursor >= local.cursor))
     return saved
   return local ?? { seed: crypto.getRandomValues(new Uint32Array(1))[0] || 1, cursor: 0 }
 }
-export function markSeen(stage: number, start: Position, seen: number) {
+export function markSeen(stage: number, start: Position, seen: number, level: Level) {
+  const key = deckKey(stage, level)
   const position = { seed: start.seed, cursor: start.cursor + seen }
-  const saved = get<Position | undefined>(deckKey(stage), undefined)
+  const saved = get<Position | undefined>(key, undefined)
   if (validPosition(saved) && saved.seed === position.seed && saved.cursor >= position.cursor)
     return
-  inMemory.set(stage, position)
-  put(deckKey(stage), position)
+  inMemory.set(key, position)
+  put(key, position)
 }

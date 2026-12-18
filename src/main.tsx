@@ -1,3 +1,5 @@
+import Intensity, { Meter } from './Intensity'
+import { standard, label, isLevel, type Level } from './dialogue/levels'
 import { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -43,7 +45,7 @@ const tips = [
   '照着模板输入，每题多给 60% 时间，仅计本机榜',
 ]
 const icons = [Swords, MessagesSquare, Keyboard, Feather]
-type Panel = '设置' | '玩法说明' | '排行榜' | '话谱工坊' | '选择模式' | '玩家资料'
+type Panel = '激烈程度' | '设置' | '玩法说明' | '排行榜' | '话谱工坊' | '选择模式' | '玩家资料'
 function MusicPreview({ chart, unmute }: { chart: Chart; unmute: () => void }) {
   const [listening, setListening] = useState(false)
   useEffect(() => {
@@ -96,6 +98,19 @@ function App() {
   const [opts, set] = useState({ ...settings })
   const [full, fullscreen] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const [choices, setChoices] = useState(() =>
+    stages.map((_, i) => {
+      const value = get<unknown>('level:' + i, standard)
+      return isLevel(value) ? value : standard
+    }),
+  )
+  const level = custom ? standard : choices[stage]
+  function apply(value: Level) {
+    setChoices(choices.map((choice, i) => (i === stage ? value : choice)))
+    put('level:' + stage, value)
+    show(null)
+    sound('select')
+  }
   const chart = custom ?? stages[stage],
     Icon = icons[mode]
   const start = () => {
@@ -157,11 +172,11 @@ function App() {
     <div className={opts.reduced ? 'reduced' : ''} onPointerDown={unlock}>
       {playing ? (
         <Game
-          {...{ chart, mode, name, volume }}
+          {...{ chart, mode, name, volume, level }}
           official={!custom}
           exit={() => play(false)}
           end={(r) => {
-            const key = boardKey(chart, mode)
+            const key = boardKey(chart, mode, level)
             const row = {
               name,
               score: r.stats.score,
@@ -178,7 +193,7 @@ function App() {
         />
       ) : run ? (
         <Results
-          {...{ run, chart, mode, start }}
+          {...{ run, chart, mode, start, level }}
           exit={() => finish(undefined)}
           board={() => show('排行榜')}
         />
@@ -258,9 +273,20 @@ function App() {
               <small className="pool-count">
                 {custom ? custom.cues.length : poolSize} 条{custom ? '自制' : '内置'}语谱
               </small>
-              <button onClick={() => show('玩法说明')}>
+              {!custom && (
+                <button
+                  className="choose-level"
+                  onClick={() => show('激烈程度')}
+                  aria-haspopup="dialog"
+                >
+                  激烈程度 <Meter value={level} />
+                  <b>{label(level)}</b>
+                  <ChevronDown size={15} />
+                </button>
+              )}
+              <button onClick={() => show('玩法说明')} aria-label="玩法说明">
                 <CircleHelp size={17} />
-                玩法说明
+                <span className="help-title">玩法说明</span>
               </button>
             </div>
             <div className="cards">
@@ -346,7 +372,7 @@ function App() {
           onClick={(e) => {
             if (e.target === dialog.current) show(null)
           }}
-          className={panel === '话谱工坊' ? 'wide' : ''}
+          className={panel === '话谱工坊' || panel === '激烈程度' ? 'wide' : ''}
         >
           <div className="panel">
             <h2>
@@ -357,6 +383,7 @@ function App() {
                 <X />
               </button>
             </h2>
+            {panel === '激烈程度' && <Intensity stage={stage} current={level} apply={apply} />}
             {panel === '选择模式' &&
               modes.map((m, i) => {
                 const I = icons[i]
@@ -452,16 +479,17 @@ function App() {
                 ))}
                 <p>
                   节拍条两侧的光标在中央重合时按回车，前后 95 毫秒内获得
-                  PERFECT。越快回应、连续命中越多，得分越高。遇到「完美无视」按 Tab。
+                  PERFECT。越快回应、连续命中越多，得分越高。遇到「完美无视」或「给对方空间」按
+                  Tab。
                 </p>
                 <p>
-                  每关 {poolSize}{' '}
+                  内置关卡可单独选择激烈程度。每关每档 {poolSize}{' '}
                   条内置语谱，四种模式共享本机出题进度，整轮用完再循环。自制话谱按作者顺序播放。Esc
                   可暂停，暂停后仅记本机成绩。
                 </p>
               </>
             )}
-            {panel === '排行榜' && <Board {...{ chart, mode }} />}
+            {panel === '排行榜' && <Board {...{ chart, mode, level }} />}
             {panel === '话谱工坊' && (
               <Workshop
                 select={(c) => {

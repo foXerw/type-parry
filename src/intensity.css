@@ -1,0 +1,196 @@
+.section-title .choose-level {
+  background: #15151aef;
+  border: 1px solid #ff683b94;
+  padding: 6px 12px;
+  font-weight: 700;
+  font-style: normal;
+  color: #eee;
+  gap: 10px;
+}
+.choose-level b,
+.match-level,
+.exchange .suggestion,
+.level-list .chosen,
+.level-list em,
+.exchange .row small {
+  color: var(--light);
+}
+.choose-level:hover {
+  border-color: var(--o);
+  background: #2e1a14;
+}
+.meter {
+  display: inline-flex;
+  align-items: end;
+  gap: 3px;
+  transform: skew(-12deg);
+}
+.meter span {
+  width: 4px;
+  height: 8px;
+  background: #595960;
+}
+.meter span:nth-child(2) {
+  height: 11px;
+}
+.meter span:nth-child(3) {
+  height: 14px;
+}
+.meter span:nth-child(4) {
+  height: 17px;
+}
+.meter span:nth-child(5) {
+  height: 20px;
+}
+.meter .lit {
+  background: var(--o);
+}
+.levels {
+  display: grid;
+  grid-template-columns: minmax(205px, 1fr) 2fr;
+  gap: 22px;
+}
+.level-list {
+  display: grid;
+  gap: 8px;
+}
+.level-list button {
+  background: #212127;
+  border: 1px solid #414148;
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 12px 13px;
+}
+.level-list .meter {
+  margin-left: auto;
+}
+.level-list .chosen {
+  background: linear-gradient(110deg, #ff552422, #251c1b);
+  border-color: var(--o);
+}
+.level-list em {
+  font: italic 800 21px var(--en);
+}
+.exchange {
+  background: linear-gradient(135deg, #25252b, #111115);
+  border: 1px solid #36363e;
+  padding: 22px;
+}
+.exchange .row {
+  font-size: 14px;
+  color: #aaa;
+}
+.exchange h3 {
+  margin: 10px 0 18px;
+  font-size: 19px;
+}
+.exchange p {
+  font-size: 12px;
+  margin: 12px 0 2px;
+}
+.exchange strong {
+  font-size: 18px;
+}
+.exchange aside,
+.mentor {
+  color: #c9c7cc;
+  font-size: 14px;
+  line-height: 1.65;
+  border-left: 3px solid var(--o);
+  padding: 6px 12px;
+  margin: 20px 0 0;
+  background: #11111694;
+}
+.exchange aside b,
+.mentor b {
+  color: var(--light);
+}
+.confirm-level {
+  margin-top: 20px;
+}
+.confirm-level p {
+  font-size: 13px;
+}
+.match-level {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.review p {
+  margin: 5px 0;
+}
+.review .mentor {
+  margin: 10px 0 0;
+}
+@media (max-width: 850px) {
+  .section-title .pool-count {
+    display: none;
+  }
+  .levels {
+    gap: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .section-title small:not(.pool-count),
+  .help-title,
+  .level-list svg {
+    display: none;
+  }
+  .section-title .choose-level {
+    padding: 6px;
+    gap: 5px;
+  }
+  .section-title i {
+    margin: 0;
+  }
+  .levels {
+    grid-template-columns: 1fr;
+  }
+  .level-list {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+  }
+  .level-list button {
+    flex-direction: column;
+    font-size: 12px;
+    padding: 8px 0;
+    gap: 4px;
+  }
+  .level-list .meter {
+    margin: auto;
+  }
+  .level-list em {
+    font-size: 16px;
+  }
+  .exchange {
+    padding: 15px;
+  }
+  .exchange h3 {
+    font-size: 16px;
+    margin-bottom: 8px;
+  }
+  .confirm-level {
+    margin-top: 8px;
+    gap: 0;
+  }
+  .confirm-level button {
+    width: 100%;
+  }
+  .match-level {
+    font-size: 12px;
+  }
+}
+@media (max-width: 390px) {
+  .choose-level .meter {
+    display: none;
+  }
+  .game .hud img {
+    display: none;
+  }
+  .game .hud {
+    padding: 0 3vw;
+  }
+  .game .hud strong {
+    font-size: 13px;
+  }
+}

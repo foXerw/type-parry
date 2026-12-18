@@ -1,3 +1,6 @@
+import { isLevel, standard, type Level } from '../src/dialogue/levels.ts'
+import { scripts } from '../src/dialogue/scripts.ts'
+import { topics } from '../src/dialogue/topics.ts'
 import Fastify from 'fastify'
 import rateLimit from '@fastify/rate-limit'
 import assets from '@fastify/static'
@@ -19,9 +22,15 @@ export async function server(file: string, serve = true) {
   const version = createHash('sha256')
     .update(deckVersion + JSON.stringify([stages, libraries]))
     .digest('hex')
+  // The original middle tier keeps its historical scores.
+  const dialogueVersion = createHash('sha256')
+    .update(version + JSON.stringify([scripts, topics]))
+    .digest('hex')
+  const boardVersion = (level: Level) =>
+    level === standard ? version : dialogueVersion + ':' + level
   const sessions = new Map<
     string,
-    { start: number; stage: number; mode: 0 | 1; position: Position }
+    { start: number; stage: number; mode: 0 | 1; position: Position; level: Level }
   >()
   await app.register(rateLimit, { global: false })
   app.addHook('onClose', () => {
@@ -42,12 +51,12 @@ export async function server(file: string, serve = true) {
   function ids(stage: number, mode: number) {
     if (!Number.isInteger(stage) || !stages[stage] || (mode !== 0 && mode !== 1)) throw Error()
   }
-  app.post<{ Body: { stage: number; mode: 0 | 1; position: Position } }>(
+  app.post<{ Body: { stage: number; mode: 0 | 1; position: Position; level: Level } }>(
     '/api/start',
     limited,
     async (req) => {
-      const { stage, mode, position } = req.body
-      if (!validPosition(position)) throw Error()
+      const { stage, mode, position, level = standard } = req.body
+      if (!isLevel(level) || !validPosition(position)) throw Error()
       ids(stage, mode)
       const start = Date.now(),
         ticket = randomUUID()
@@ -56,6 +65,7 @@ export async function server(file: string, serve = true) {
         start,
         stage,
         mode,
+        level,
         position: { seed: position.seed, cursor: position.cursor },
       })
       return { ticket }
@@ -76,13 +86,13 @@ export async function server(file: string, serve = true) {
       )
         throw Error()
       const { start, stage, mode } = s,
-        chart = deal(stage, s.position, false)
+        chart = deal(stage, s.position, false, s.level)
       if (Date.now() - start < chart.seconds * 1000 - 1000 || Date.now() - start > 900000)
         throw Error()
       const { score, best } = replay(chart, mode, turns)
       if (!score) throw Error()
       db.prepare('INSERT INTO ranks VALUES(?,?,?,?,?,?,?)').run(
-        version,
+        boardVersion(s.level),
         stage,
         mode,
         name.trim(),
@@ -94,16 +104,22 @@ export async function server(file: string, serve = true) {
       return { score, best }
     },
   )
-  app.get<{ Querystring: { stage: string; mode: string } }>('/api/board', limited, async (req) => {
-    const stage = Number(req.query.stage),
-      mode = Number(req.query.mode)
-    ids(stage, mode)
-    return db
-      .prepare(
-        'SELECT name,score,best,date FROM ranks WHERE version=? AND stage=? AND mode=? ORDER BY score DESC,date ASC LIMIT 30',
-      )
-      .all(version, stage, mode)
-  })
+  app.get<{ Querystring: { stage: string; mode: string; level?: string } }>(
+    '/api/board',
+    limited,
+    async (req) => {
+      const stage = Number(req.query.stage),
+        mode = Number(req.query.mode)
+      ids(stage, mode)
+      const level = Number(req.query.level ?? standard)
+      if (!isLevel(level)) throw Error()
+      return db
+        .prepare(
+          'SELECT name,score,best,date FROM ranks WHERE version=? AND stage=? AND mode=? ORDER BY score DESC,date ASC LIMIT 30',
+        )
+        .all(boardVersion(level), stage, mode)
+    },
+  )
   app.post<{ Body: Chart }>(
     '/api/charts',
     { config: { rateLimit: { max: 8, timeWindow: 60000 } } },

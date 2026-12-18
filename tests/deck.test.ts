@@ -1,3 +1,4 @@
+import { levels, standard, explain } from '../src/dialogue/levels.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { draw, deal, libraries, poolSize, validPosition } from '../src/library/deck.ts'
@@ -75,5 +76,38 @@ test('deck bounds, casual timing and training caps', () => {
     const maxTurns = Math.ceil((c.seconds * 1000) / (150 + Math.round(beat(c) * 1.5)))
     assert.ok(deal(i, pos, false).cues.length >= maxTurns)
     assert.equal(budget(c, 3), Math.round(32 * beat(c)))
+  }
+})
+
+test('each intensity has a full reproducible deck, usable reply hints and unchanged timing', () => {
+  const pos = { seed: 1534, cursor: 0 }
+  for (const [i, c] of stages.entries()) {
+    for (const { id } of levels) {
+      const cues = draw(i, pos, poolSize, id)
+      const training = deal(i, pos, true, id)
+      assert.equal(budget(training, 0), budget(c, 0))
+      assert.deepEqual(training.cues, cues.slice(0, 12))
+      assert.deepEqual(deal(i, { ...pos, cursor: 37 }, false, id).cues, cues.slice(37, 165))
+      assert.equal(new Set(cues.map((q) => clean(q.text))).size, poolSize)
+      if (id === standard) assert.deepEqual(cues, draw(i, pos, poolSize))
+      else {
+        assert.equal(cues.filter((q) => q.ignore).length, 144)
+        assert.equal(new Set(cues.filter((q) => !q.ignore).map((q) => clean(q.reply))).size, 1536)
+      }
+      for (const cue of cues) {
+        assert.doesNotMatch(JSON.stringify(cue), /[@#]|undefined/)
+        assert.ok(explain(cue.skill).length > 8)
+        if (cue.ignore) {
+          assert.equal(cue.skill, id < 3 ? '给对方空间' : '完美无视')
+          continue
+        }
+        assert.equal(check(cue, 0, cue.reply), '')
+        assert.ok(
+          cue.groups.every((g) => g.some((k) => clean(cue.reply).includes(clean(k)))),
+          cue.reply,
+        )
+        if (id < 3) assert.doesNotMatch(cue.text, /废物|羞辱|闭嘴|滚蛋/)
+      }
+    }
   }
 })

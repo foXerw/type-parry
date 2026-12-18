@@ -41,7 +41,7 @@ export const length = (chart: Chart, mode: Mode) => (mode === 2 ? Infinity : cha
 export const cueAt = (chart: Chart, stats: Stats) => chart.cues[stats.count % chart.cues.length]
 export function check(c: Cue, mode: Mode, value: string) {
   const v = clean(value)
-  if (c.ignore) return '本回合请无视'
+  if (c.ignore) return c.skill === '给对方空间' ? '请按 Tab 给对方空间' : '本回合请无视'
   if (!v) return '请输入回应'
   if (v === clean(c.reply)) return ''
   if (mode !== 1) return '和模板不一致'

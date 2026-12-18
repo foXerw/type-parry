@@ -83,3 +83,29 @@ test('server enforces time gate, scores replay once, stores no reply text and va
   assert.equal((await post('charts', chart)).statusCode, 200)
   assert.equal((await app.inject('/api/charts')).json()[0].chart.title, chart.title)
 })
+test('the ticket locks the intensity for replay and leaderboard placement', async (t) => {
+  const app = await server(':memory:', false)
+  t.after(async () => await app.close())
+  const position = { seed: 111, cursor: 76 }
+  const start = (level: unknown) =>
+    app.inject({
+      url: '/api/start',
+      method: 'POST',
+      payload: { stage: 0, mode: 0, level, position },
+    })
+  for (const value of [6, 0, null, '1', 1.5]) assert.equal((await start(value)).statusCode, 400)
+  const { ticket } = (await start(5)).json()
+  const { turns, s } = fullRun(deal(0, position, false, 5))
+  t.mock.method(Date, 'now', () => new Date().getTime() + 93000)
+  const submitted = await app.inject({
+    url: '/api/submit',
+    method: 'POST',
+    payload: { ticket, turns, name: '小试', level: 1 },
+  })
+  assert.equal(submitted.json().score, s.score)
+  const board = '/api/board?stage=0&mode=0'
+  assert.equal((await app.inject(board + '&level=5')).json()[0].score, s.score)
+  for (const suffix of ['', '&level=1', '&level=3'])
+    assert.deepEqual((await app.inject(board + suffix)).json(), [])
+  assert.equal((await app.inject(board + '&level=8')).statusCode, 400)
+})

@@ -1,3 +1,5 @@
+import { exchange } from '../dialogue/scripts.ts'
+import { standard, type Level } from '../dialogue/levels.ts'
 import { line, stages, type Cue, type Chart } from '../charts.ts'
 import { arena } from './arena.ts'
 import { comments } from './comments.ts'
@@ -70,8 +72,14 @@ function shuffle(n: number, seed: number) {
   return result
 }
 const specials = [7, 19, 31, 43, 55, 67]
-export function draw(stage: number, { seed, cursor }: Position, count: number) {
-  const bank = libraries[stage]
+export function draw(
+  stage: number,
+  { seed, cursor }: Position,
+  count: number,
+  level: Level = standard,
+) {
+  const getCue = (family: number, index: number) =>
+    level === standard ? libraries[stage][family][index] : exchange(level, stage, family, index)
   const order = shuffle(8, seed)
   const frames = order.map((i) => shuffle(8, seed + 17 * i))
   const topics = order.map((i) => shuffle(variants, seed + 97 * i))
@@ -86,7 +94,7 @@ export function draw(stage: number, { seed, cursor }: Position, count: number) {
       offset = index % rows
     const special = specials.indexOf(offset)
     if (special >= 0) {
-      cues.push(bank[64 + specialOrder[special]][rare[(pass + special * 4) % variants]])
+      cues.push(getCue(64 + specialOrder[special], rare[(pass + special * 4) % variants]))
       continue
     }
     const regular = offset - specials.filter((i) => i < offset).length
@@ -96,11 +104,20 @@ export function draw(stage: number, { seed, cursor }: Position, count: number) {
     const flip = (Math.imul(pass + seed, 0x9e3779b1) >>> (slot * 4 + Math.floor(group / 2))) & 1
     const frame = frames[slot][group ^ flip]
     const topic = topics[slot][(frame * 3 + pass) % variants]
-    cues.push(bank[8 * order[slot] + frame][topic])
+    cues.push(getCue(8 * order[slot] + frame, topic))
   }
   return cues
 }
-export function deal(stage: number, position: Position, training: boolean): Chart {
+export function deal(
+  stage: number,
+  position: Position,
+  training: boolean,
+  level: Level = standard,
+): Chart {
   // At 160 BPM and the minimum 150ms input time a 90s round cannot exceed 127 cues.
-  return { ...stages[stage], cues: draw(stage, position, training ? 12 : 128) }
+  return {
+    ...stages[stage],
+    author: stage === 0 && level <= 2 ? '队友打野' : stages[stage].author,
+    cues: draw(stage, position, training ? 12 : 128, level),
+  }
 }

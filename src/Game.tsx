@@ -1,3 +1,4 @@
+import { label, type Level } from './dialogue/levels'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Pause,
@@ -33,6 +34,7 @@ import './game.css'
 type Props = {
   chart: Chart
   mode: Mode
+  level: Level
   official: boolean
   name: string
   volume: ReactNode
@@ -51,6 +53,7 @@ function Match({
   chart: baseChart,
   mode,
   official,
+  level,
   name,
   volume,
   exit,
@@ -58,8 +61,8 @@ function Match({
   restart,
 }: Props & { restart: () => void }) {
   const stage = stages.indexOf(baseChart)
-  const [position] = useState(() => (official ? nextPosition(stage) : null))
-  const [chart] = useState(() => (position ? deal(stage, position, mode === 2) : baseChart))
+  const [position] = useState(() => (official ? nextPosition(stage, level) : null))
+  const [chart] = useState(() => (position ? deal(stage, position, mode === 2, level) : baseChart))
   const b = beat(chart),
     limit = budget(chart, mode),
     total = length(chart, mode)
@@ -91,8 +94,8 @@ function Match({
     // The initial message is already visible during count-in. Do not consume
     // unplayed prompts merely because a run has been allocated.
     if (position && (!pending || s.count === 0) && s.count < chart.cues.length)
-      markSeen(stage, position, s.count + 1)
-  }, [stage, position, s.count, pending, chart])
+      markSeen(stage, position, s.count + 1, level)
+  }, [stage, position, s.count, pending, chart, level])
   const cue = clean(c.reply),
     typed = clean(value)
   const prefix = [...cue].findIndex((a, i) => a !== [...typed][i])
@@ -167,7 +170,7 @@ function Match({
     const c = cueAt(chart, st)
     const v = input.current?.value ?? ''
     if (action === 'reply' && !clean(v)) {
-      warn(c.ignore ? '请按 Tab 无视' : '请先输入回应')
+      warn(c.ignore ? '请按 Tab 跳过' : '请先输入回应')
       focus()
       return
     }
@@ -187,7 +190,7 @@ function Match({
   }
   useEffect(() => {
     if (official && mode < 2)
-      api<{ ticket: string }>('start', { stage, mode, position })
+      api<{ ticket: string }>('start', { stage, mode, position, level })
         .then((r) => {
           if (!session.paused && !session.done && !session.invalidated) session.ticket = r.ticket
         })
@@ -249,6 +252,7 @@ function Match({
         <img src="/mark.svg" width="46" alt="" />
         <strong>{chart.title}</strong>
         <span>{modes[mode]}</span>
+        {official && <em className="match-level">{label(level)}</em>}
         <i />
         <Timer size={20} />
         <b>{time(training ? Math.max(0, ms) : total - ms)}</b>
@@ -306,7 +310,11 @@ function Match({
           </div>
           <div className="target">
             {c.ignore ? (
-              '不接挑衅，按 Tab 无视'
+              c.skill === '给对方空间' ? (
+                '尊重暂停，按 Tab 不再追问'
+              ) : (
+                '不接挑衅，按 Tab 无视'
+              )
             ) : free ? (
               <div className="keys">
                 {c.groups.map((group, i) => (
@@ -384,7 +392,7 @@ function Match({
           />
           {c.ignore ? (
             <button onClick={() => submit('ignore')}>
-              无视 <kbd>TAB</kbd>
+              {c.skill === '给对方空间' ? '留白' : '无视'} <kbd>TAB</kbd>
               <SkipForward size={18} />
             </button>
           ) : (
@@ -437,7 +445,9 @@ function Match({
               </div>
               {!settings.reduced && (
                 <div className="strike">
-                  {last?.action === 'ignore' ? '完美无视' : last?.value.slice(0, 16)}
+                  {last?.action === 'ignore'
+                    ? chart.cues[(s.count - 1) % chart.cues.length].skill
+                    : last?.value.slice(0, 16)}
                 </div>
               )}
             </>
