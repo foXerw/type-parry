@@ -36,6 +36,7 @@ export function clean(text: string) {
     .replace(/[\p{P}\p{Z}\p{C}\s]/gu, '')
 }
 export const beat = (chart: Chart) => 60000 / chart.bpm
+export const onBeat = (ms: number, b: number) => Math.abs(ms / b - Math.round(ms / b)) * b <= 95
 export const budget = (chart: Chart, mode: Mode) =>
   mode === 2 ? Infinity : Math.round(beat(chart) * chart.beats * (mode === 3 ? 1.6 : 1))
 export const length = (chart: Chart, mode: Mode) => (mode === 2 ? Infinity : chart.seconds * 1000)
@@ -65,7 +66,7 @@ export function judge(chart: Chart, mode: Mode, s: Stats, t: Turn) {
           ? ''
           : '需要回应'
         : check(c, mode, t.value)
-  const accurate = Math.abs(t.ms / b - Math.round(t.ms / b)) * b <= 95
+  const accurate = onBeat(t.ms, b)
   const grade: Grade = why ? 'miss' : mode === 2 || accurate ? 'perfect' : 'great'
   const chars = why || c.ignore ? 0 : [...clean(t.value)].length
   const combo = why ? 0 : s.combo + (c.ignore ? 1 : mode === 1 ? [...clean(c.reply)].length : chars)
@@ -103,7 +104,10 @@ export function replay(chart: Chart, mode: Mode, turns: Turn[]) {
       !['reply', 'timeout', 'ignore'].includes(t.action) ||
       typeof t.value !== 'string' ||
       t.value.length > 100 ||
-      (t.action === 'timeout' && t.ms !== due)
+      (t.action === 'timeout' && t.ms !== due) ||
+      (t.action !== 'timeout' && t.ms === due) ||
+      (t.action !== 'reply' && t.value !== '') ||
+      (t.action === 'reply' && !clean(t.value))
     )
       throw Error('invalid turn')
     s = judge(chart, mode, s, t).stats

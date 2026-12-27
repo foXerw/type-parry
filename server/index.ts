@@ -4,21 +4,20 @@ import { topics } from '../src/dialogue/topics.ts'
 import Fastify from 'fastify'
 import rateLimit from '@fastify/rate-limit'
 import assets from '@fastify/static'
-import { DatabaseSync } from 'node:sqlite'
+import { openCommunity, databaseFile, report } from './community.ts'
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { libraries, deckVersion, deal, validPosition, type Position } from '../src/library/deck.ts'
 import { stages, type Chart } from '../src/charts.ts'
-import { validate, replay, type Turn } from '../src/rules.ts'
+import { beat, validate, replay, type Turn } from '../src/rules.ts'
 
 export async function server(file: string, serve = true) {
-  const db = new DatabaseSync(file)
-  db.exec(`CREATE TABLE IF NOT EXISTS ranks(
- version TEXT,stage INTEGER, mode INTEGER, name TEXT,score INTEGER,best INTEGER,date TEXT);
- CREATE INDEX IF NOT EXISTS rankIndex ON ranks(version,stage,mode,score DESC);
- CREATE TABLE IF NOT EXISTS charts(id TEXT PRIMARY KEY,chart TEXT,date TEXT,hidden INTEGER DEFAULT 0);`)
-  const app = Fastify({ bodyLimit: 96 * 1024 })
+  const db = openCommunity(file)
+  const app = Fastify({
+    bodyLimit: 96 * 1024,
+    requestTimeout: 15000,
+    trustProxy: process.env.TRUST_PROXY === 'loopback' ? 'loopback' : false,
+  })
   const version = createHash('sha256')
     .update(deckVersion + JSON.stringify([stages, libraries]))
     .digest('hex')
@@ -36,18 +35,49 @@ export async function server(file: string, serve = true) {
   app.addHook('onClose', () => {
     db.close()
   })
-  app.addHook('onSend', async (_req, res) => {
+  app.addHook('onSend', async (req, res) => {
+    if (req.url.startsWith('/api/')) res.header('Cache-Control', 'no-store')
+    else if (res.statusCode === 200 && req.url.startsWith('/assets/'))
+      res.header('Cache-Control', 'public, max-age=31536000, immutable')
+    else res.header('Cache-Control', 'no-cache')
+    if (req.url.split('?')[0] === '/type-parry.html')
+      res.header('Content-Disposition', 'attachment; filename="type-parry.html"')
+    res.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
     res.header('X-Content-Type-Options', 'nosniff')
     res.header('Referrer-Policy', 'no-referrer')
     res.header(
       'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'",
     )
   })
   app.setErrorHandler((err, _req, res) => {
-    res.code((err as { statusCode?: number }).statusCode ?? 400).send({ error: '请求无效' })
+    const error = err as { statusCode?: number; code?: string }
+    const status = error.statusCode ?? (error.code?.startsWith('ERR_SQLITE') ? 503 : 400)
+    res
+      .code(status)
+      .send({
+        error:
+          status === 429
+            ? '操作太频繁，请稍后重试'
+            : status === 503
+              ? '服务暂时不可用'
+              : '请求无效',
+      })
   })
   const limited = { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }
+  app.get('/api/health', async () => {
+    db.prepare('SELECT 1').get()
+    return { ok: true }
+  })
+  app.post<{ Body: { kind: string; id: string } }>(
+    '/api/report',
+    { config: { rateLimit: { max: 10, timeWindow: 60000 } } },
+    async (req, res) => {
+      if (!report(db, req.body.kind, req.body.id))
+        return res.code(404).send({ error: '内容已下架或不存在' })
+      return { ok: true }
+    },
+  )
   function ids(stage: number, mode: number) {
     if (!Number.isInteger(stage) || !stages[stage] || (mode !== 0 && mode !== 1)) throw Error()
   }
@@ -60,7 +90,12 @@ export async function server(file: string, serve = true) {
       ids(stage, mode)
       const start = Date.now(),
         ticket = randomUUID()
-      for (const [id, s] of sessions) if (start - s.start > 900000) sessions.delete(id)
+      // Insertion order is also expiry order. Bound memory during traffic spikes.
+      for (const [id, s] of sessions) {
+        if (start - s.start <= 900000) break
+        sessions.delete(id)
+      }
+      if (sessions.size >= 10000) throw Object.assign(Error(), { statusCode: 503 })
       sessions.set(ticket, {
         start,
         stage,
@@ -89,9 +124,16 @@ export async function server(file: string, serve = true) {
         chart = deal(stage, s.position, false, s.level)
       if (Date.now() - start < chart.seconds * 1000 - 1000 || Date.now() - start > 900000)
         throw Error()
-      const { score, best } = replay(chart, mode, turns)
+      const { score, best, chars } = replay(chart, mode, turns)
       if (!score) throw Error()
-      db.prepare('INSERT INTO ranks VALUES(?,?,?,?,?,?,?)').run(
+      // A short IME commit can be instantaneous. Only hold sustained outliers, never disqualify a single fast reply.
+      const inputMs = turns.at(-1)!.ms - (turns.length - 1) * Math.round(beat(chart) * 1.5)
+      const held = chars > 80 && chars > inputMs / 50
+      db.prepare(
+        'INSERT INTO ranks(id,held,version,stage,mode,name,score,best,date) VALUES(?,?,?,?,?,?,?,?,?)',
+      ).run(
+        randomUUID(),
+        Number(held),
         boardVersion(s.level),
         stage,
         mode,
@@ -101,7 +143,7 @@ export async function server(file: string, serve = true) {
         new Date().toISOString(),
       )
       sessions.delete(ticket)
-      return { score, best }
+      return { score, best, held }
     },
   )
   app.get<{ Querystring: { stage: string; mode: string; level?: string } }>(
@@ -115,7 +157,7 @@ export async function server(file: string, serve = true) {
       if (!isLevel(level)) throw Error()
       return db
         .prepare(
-          'SELECT name,score,best,date FROM ranks WHERE version=? AND stage=? AND mode=? ORDER BY score DESC,date ASC LIMIT 30',
+          'SELECT id,name,score,best,date FROM ranks WHERE hidden=0 AND held=0 AND version=? AND stage=? AND mode=? ORDER BY score DESC,date ASC LIMIT 30',
         )
         .all(boardVersion(level), stage, mode)
     },
@@ -127,17 +169,31 @@ export async function server(file: string, serve = true) {
       const chart = JSON.stringify(validate(req.body))
       if (Buffer.byteLength(chart) > 32768) throw Error()
       const id = createHash('sha256').update(chart).digest('hex').slice(0, 20)
-      db.prepare('INSERT OR IGNORE INTO charts(id,chart,date) VALUES(?,?,?)').run(
+      const previous = db.prepare('SELECT approved,hidden FROM charts WHERE id=?').get(id)
+      if (previous)
+        return {
+          id,
+          status: previous.hidden ? 'hidden' : previous.approved ? 'published' : 'pending',
+        }
+      if (
+        Number(
+          db.prepare('SELECT COUNT(*) AS n FROM charts WHERE approved=0 AND hidden=0').get()?.n,
+        ) >= 500
+      )
+        throw Object.assign(Error(), { statusCode: 503 })
+      db.prepare('INSERT INTO charts(id,chart,date) VALUES(?,?,?)').run(
         id,
         chart,
         new Date().toISOString(),
       )
-      return { id }
+      return { id, status: 'pending' }
     },
   )
   app.get('/api/charts', limited, async () =>
     db
-      .prepare('SELECT id,chart FROM charts WHERE hidden=0 ORDER BY date DESC LIMIT 30')
+      .prepare(
+        'SELECT id,chart FROM charts WHERE approved=1 AND hidden=0 ORDER BY date DESC LIMIT 30',
+      )
       .all()
       .map((r) => ({ id: r.id, chart: JSON.parse(String(r.chart)) })),
   )
@@ -145,10 +201,7 @@ export async function server(file: string, serve = true) {
   return app
 }
 if (import.meta.main) {
-  mkdirSync('data', { recursive: true })
-  const app = await server(
-    process.env.DB_FILE || 'data/type-parry.sqlite',
-    !process.argv.includes('--api'),
-  )
+  const app = await server(databaseFile, !process.argv.includes('--api'))
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void app.close())
   console.log(await app.listen({ port: Number(process.env.PORT || 3000), host: '0.0.0.0' }))
 }

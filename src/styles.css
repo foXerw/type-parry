@@ -1,4 +1,6 @@
 :root {
+  --arena: url('/art/arena.webp');
+  --scenes: url('/art/stages.webp');
   --o: #ff5626;
   --light: #ff693c;
   --dim: #a29fa5;
@@ -177,7 +179,7 @@ nav .active:after {
   white-space: nowrap;
 }
 .avatar {
-  background: url('/art/arena.webp') 67% 27%/520% auto;
+  background: var(--arena) 67% 27%/520% auto;
   width: 37px;
   height: 37px;
   border: 1px solid #ff7d46;
@@ -189,7 +191,7 @@ nav .active:after {
   height: calc(100% - clamp(200px, 24vh, 300px));
   background:
     linear-gradient(0deg, #0c0c0f 0%, #0c0c0fce 7%, transparent 27%),
-    url('/art/arena.webp') 58% top/cover no-repeat;
+    var(--arena) 58% top/cover no-repeat;
   z-index: -2;
 }
 .sparks {
@@ -406,7 +408,7 @@ footer i,
   inset: 1px;
   z-index: -2;
   clip-path: inherit;
-  background-image: url('/art/stages.webp');
+  background-image: var(--scenes);
   background-size: 300% auto;
   transition: background-size 0.28s;
 }
@@ -597,7 +599,7 @@ label input[type='checkbox'] {
 .art {
   background-image:
     linear-gradient(0deg, #0c0c0f 0%, #0c0c0fce 12%, transparent 31%),
-    linear-gradient(90deg, transparent 26%, #08090ba0 41%, transparent 57%), url('/art/arena.webp');
+    linear-gradient(90deg, transparent 26%, #08090ba0 41%, transparent 57%), var(--arena);
 }
 h1 {
   filter: drop-shadow(0 4px 0 #000) drop-shadow(2px 1px 2px #000b);
@@ -709,7 +711,7 @@ h1 {
       65% top;
     background-image:
       linear-gradient(0deg, #0c0c0f 2%, transparent 55%),
-      linear-gradient(45deg, #09090ce0 10%, transparent 65%), url('/art/arena.webp');
+      linear-gradient(45deg, #09090ce0 10%, transparent 65%), var(--arena);
   }
   .hero {
     min-height: 400px;
@@ -849,7 +851,7 @@ h1 {
       63% top;
     background-image:
       linear-gradient(0deg, #0c0c0f 20%, transparent 70%),
-      linear-gradient(55deg, #09090cd9 20%, transparent 65%), url(/art/arena.webp);
+      linear-gradient(55deg, #09090cd9 20%, transparent 65%), var(--arena);
   }
   .kicker {
     display: none;

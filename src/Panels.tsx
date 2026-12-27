@@ -13,12 +13,38 @@ import {
   Copy,
   ArrowUp,
   ArrowDown,
+  Flag,
+  TrendingUp,
 } from 'lucide-react'
 import { type Chart, stages, type Cue } from './charts'
-import { api, get, put, fmt, boardKey, type Run, type RecordRow } from './store'
+import { portable, api, get, put, fmt, boardKey, type Run, type RecordRow } from './store'
 import { beat, modes, validate, judge, initial, cueAt, type Mode } from './rules'
 import './panels.css'
+import { Scorecard } from './Scorecard'
 type Config = { chart: Chart; mode: Mode; level: Level }
+function Report({ id, kind }: { id: string; kind: 'rank' | 'chart' }) {
+  const [state, set] = useState('')
+  return (
+    <button
+      className="report"
+      title="举报"
+      disabled={state === '已举报' || state === '发送中'}
+      onClick={async () => {
+        if (!confirm('将这条内容提交给管理员复核？只会发送内容类型和编号。')) return
+        set('发送中')
+        try {
+          await api('report', { kind, id })
+          set('已举报')
+        } catch {
+          set('重试')
+        }
+      }}
+    >
+      <Flag size={14} />
+      {state}
+    </button>
+  )
+}
 export function Results({
   run,
   level,
@@ -46,10 +72,14 @@ export function Results({
   async function submit() {
     set('正在复核…')
     try {
-      await api('submit', { ticket: run.ticket, name: run.name, turns: run.turns })
-      set('成绩已提交')
-    } catch {
-      set('提交失败或凭证已过期')
+      const { held } = await api<{ held: boolean }>('submit', {
+        ticket: run.ticket,
+        name: run.name,
+        turns: run.turns,
+      })
+      set(held ? '成绩已提交，等待复核' : '成绩已提交')
+    } catch (e) {
+      set((e as Error).message + '，点此重试')
     }
   }
   let stats = initial()
@@ -84,10 +114,36 @@ export function Results({
           ))}
         </div>
         <p>
-          提交命中率　{Math.round(100 * acc)}%　
+          提交命中率　{Math.round(100 * acc)}%{'　'}
           {mode === 2 ? '重试 ' + run.retries + ' 次' : '完成 ' + s.count + ' 回合'}
-          {s.count > 0 && acc === 1 ? '　·　FULL COMBO' : ''}
+          {s.count > 0 && acc === 1 ? '　·　FULL COMBO' : ''}
         </p>
+        <div className="card-actions">
+          {run.saved === false ? (
+            <span>存储不可用，成绩仅本页有效</span>
+          ) : s.score > (run.previousBest ?? 0) ? (
+            <span className="record">
+              <TrendingUp size={16} />
+              {run.previousBest
+                ? '本机新纪录　+' + fmt(s.score - run.previousBest)
+                : '本机首个得分'}
+            </span>
+          ) : (
+            <span>本机最高　{fmt(run.previousBest ?? 0)}</span>
+          )}
+          <Scorecard
+            run={run}
+            title={stages.includes(chart) ? chart.title : '自制话谱'}
+            mode={
+              modes[mode] +
+              (stages.includes(chart) ? '　/　' + label(level) : '') +
+              '　/　' +
+              (mode === 2 ? '不限时' : chart.seconds + ' 秒')
+            }
+            rank={rank}
+            accuracy={acc}
+          />
+        </div>
         <details>
           <summary>
             逐题复盘{stages.includes(chart) && '与沟通技巧'}　{correct} / {s.count} 命中
@@ -132,13 +188,21 @@ export function Results({
             <p>
               提交到本服会发送昵称、逐题回应与时间，榜单公开昵称和成绩。请在开局后 15 分钟内提交。
             </p>
-            <button className="link" disabled={!!state} onClick={submit}>
+            <button
+              className="link"
+              disabled={state === '正在复核…' || state.startsWith('成绩已提交')}
+              onClick={submit}
+            >
               <CloudUpload />
               {state || '提交本服成绩'}
             </button>
           </>
         ) : (
-          <p>本局仅计入本机榜。内置节奏对线和自由回应全程不暂停且有得分时，可在联网状态下提交。</p>
+          <p>
+            {portable
+              ? '离线版只记录本机成绩。'
+              : '内置节奏对线和自由回应全程不暂停且有得分时，可在联网状态下提交。'}
+          </p>
         )}
         <div className="row resultButtons">
           <button className="primary" onClick={start}>
@@ -196,13 +260,15 @@ export function Board({ chart, mode, level }: Config) {
         <button className={!online ? 'on' : ''} onClick={() => toggle(false)}>
           本机
         </button>
-        <button
-          className={online ? 'on' : ''}
-          disabled={stage < 0 || m >= 2}
-          onClick={() => toggle(true)}
-        >
-          本服
-        </button>
+        {!portable && (
+          <button
+            className={online ? 'on' : ''}
+            disabled={stage < 0 || m >= 2}
+            onClick={() => toggle(true)}
+          >
+            本服
+          </button>
+        )}
       </div>
       <div className="row">
         <select
@@ -255,21 +321,28 @@ export function Board({ chart, mode, level }: Config) {
             <th>玩家</th>
             <th>分数</th>
             <th>连击</th>
+            {online && <th>反馈</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i}>
+            <tr key={r.id ?? i}>
               <td>{i + 1}</td>
               <td>{r.name}</td>
               <td>{fmt(r.score)}</td>
               <td>{r.best}</td>
+              {online && <td>{r.id && <Report id={r.id} kind="rank" />}</td>}
             </tr>
           ))}
         </tbody>
       </table>
       {!rows.length && <p>{notice || '暂无成绩，来拿首个纪录吧！'}</p>}
-      <p>按关卡、模式和激烈程度分别保留前 30 条。轻松模式、训练和自制话谱仅参与本机榜。</p>
+      <p>
+        按关卡、模式和激烈程度分别保留前 30 条。
+        {portable
+          ? '离线版仅支持本机榜。'
+          : '轻松模式、训练和自制话谱仅参与本机榜。本服榜为娱乐排名，昵称不代表身份。'}
+      </p>
     </>
   )
 }
@@ -301,7 +374,7 @@ export function Workshop({ select }: { select: (c: Chart) => void }) {
     go(pos + delta)
   }
   useEffect(() => {
-    put('draft', draft)
+    if (!put('draft', draft)) note('本机未能保存草稿，请及时导出 JSON。')
   }, [draft])
   useEffect(() => {
     if (!tab) return
@@ -341,10 +414,21 @@ export function Workshop({ select }: { select: (c: Chart) => void }) {
       note('已导出 JSON')
       return
     }
-    if (!confirm('将这张话谱公开到本服工坊？其他玩家可以查看、复制和游玩全部内容。')) return
+    if (
+      !confirm(
+        '将整张话谱发到本服审核？审核通过后，其他玩家可以查看、复制和游玩。请勿包含隐私信息。',
+      )
+    )
+      return
     try {
-      await api('charts', c)
-      note('已上传，在本服话谱中查看')
+      const { status } = await api<{ status: string }>('charts', c)
+      note(
+        status === 'published'
+          ? '话谱已公开'
+          : status === 'hidden'
+            ? '这张话谱已下架'
+            : '已上传，审核后将在本服话谱展示',
+      )
     } catch {
       note('上传失败，请检查网络和话谱大小')
     }
@@ -369,9 +453,11 @@ export function Workshop({ select }: { select: (c: Chart) => void }) {
         >
           编辑话谱
         </button>
-        <button className={tab ? 'on' : ''} onClick={() => open(1)}>
-          本服话谱
-        </button>
+        {!portable && (
+          <button className={tab ? 'on' : ''} onClick={() => open(1)}>
+            本服话谱
+          </button>
+        )}
       </div>
       {tab ? (
         <>
@@ -390,9 +476,10 @@ export function Workshop({ select }: { select: (c: Chart) => void }) {
                 <Play />
                 载入
               </button>
+              <Report kind="chart" id={id} />
             </div>
           ))}
-          <p>显示最近 30 张。载入后可在大厅选择模式并开始对战。</p>
+          <p>显示最近 30 张已审核话谱。载入后可在大厅选择模式并开始对战。</p>
         </>
       ) : (
         <>
@@ -555,10 +642,12 @@ export function Workshop({ select }: { select: (c: Chart) => void }) {
               <Download />
               导出
             </button>
-            <button onClick={() => action('upload')}>
-              <CloudUpload />
-              上传本服
-            </button>
+            {!portable && (
+              <button onClick={() => action('upload')}>
+                <CloudUpload />
+                上传本服
+              </button>
+            )}
           </div>
         </>
       )}

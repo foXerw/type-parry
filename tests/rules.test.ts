@@ -38,12 +38,12 @@ test('timing, miss reset and ignored taunts', () => {
     'perfect',
   )
 })
-function fullRun(chart = stages[0]) {
+function fullRun(chart = stages[0], time = 2000) {
   const turns: Turn[] = []
   let s = initial()
-  while (s.ready + 2000 < 90000) {
+  while (s.ready + time < 90000) {
     const c = cueAt(chart, s)
-    const t: Turn = { ms: s.ready + 2000, value: c.reply, action: c.ignore ? 'ignore' : 'reply' }
+    const t: Turn = { ms: s.ready + time, value: c.reply, action: c.ignore ? 'ignore' : 'reply' }
     turns.push(t)
     s = judge(chart, 0, s, t).stats
   }
@@ -81,7 +81,7 @@ test('server enforces time gate, scores replay once, stores no reply text and va
   assert.equal(board[0].turns, undefined)
   assert.equal((await post('charts', { ...chart, cues: [] })).statusCode, 400)
   assert.equal((await post('charts', chart)).statusCode, 200)
-  assert.equal((await app.inject('/api/charts')).json()[0].chart.title, chart.title)
+  assert.deepEqual((await app.inject('/api/charts')).json(), [])
 })
 test('the ticket locks the intensity for replay and leaderboard placement', async (t) => {
   const app = await server(':memory:', false)
@@ -108,4 +108,25 @@ test('the ticket locks the intensity for replay and leaderboard placement', asyn
   for (const suffix of ['', '&level=1', '&level=3'])
     assert.deepEqual((await app.inject(board + suffix)).json(), [])
   assert.equal((await app.inject(board + '&level=8')).statusCode, 400)
+})
+test('sustained unrealistic input speed goes to review, not the live leaderboard', async (t) => {
+  const app = await server(':memory:', false)
+  t.after(() => app.close())
+  const position = { seed: 101, cursor: 0 }
+  const { ticket } = (
+    await app.inject({
+      url: '/api/start',
+      method: 'POST',
+      payload: { mode: 0, stage: 0, position },
+    })
+  ).json()
+  const { turns } = fullRun(deal(0, position, false), 180)
+  t.mock.method(Date, 'now', () => new Date().getTime() + 93000)
+  const response = await app.inject({
+    url: '/api/submit',
+    method: 'POST',
+    payload: { ticket, name: '测试', turns },
+  })
+  assert.equal(response.json().held, true)
+  assert.deepEqual((await app.inject('/api/board?stage=0&mode=0')).json(), [])
 })

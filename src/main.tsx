@@ -24,6 +24,7 @@ import {
   Feather,
   Maximize,
   Minimize,
+  GraduationCap,
 } from 'lucide-react'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
@@ -34,8 +35,11 @@ import { tracks } from './score'
 import { stages, type Chart } from './charts'
 import { poolSize } from './library/deck'
 import { modes, type Mode } from './rules'
-import { get, put, boardKey, type Run, type RecordRow } from './store'
+import { portable, get, put, boardKey, type Run, type RecordRow } from './store'
 import Game from './Game'
+import { Intro, About } from './Guide'
+import { version } from '../package.json'
+import './release.css'
 import { Workshop, Board, Results } from './Panels'
 
 const tips = [
@@ -45,7 +49,16 @@ const tips = [
   '照着模板输入，每题多给 60% 时间，仅计本机榜',
 ]
 const icons = [Swords, MessagesSquare, Keyboard, Feather]
-type Panel = '激烈程度' | '设置' | '玩法说明' | '排行榜' | '话谱工坊' | '选择模式' | '玩家资料'
+type Panel =
+  | '新手教学'
+  | '关于与隐私'
+  | '激烈程度'
+  | '设置'
+  | '玩法说明'
+  | '排行榜'
+  | '话谱工坊'
+  | '选择模式'
+  | '玩家资料'
 function MusicPreview({ chart, unmute }: { chart: Chart; unmute: () => void }) {
   const [listening, setListening] = useState(false)
   useEffect(() => {
@@ -152,6 +165,7 @@ function App() {
   }
   const chart = custom ?? stages[stage],
     Icon = icons[mode]
+  const best = get<RecordRow[]>(boardKey(chart, mode, level), [])[0]?.score
   const start = () => {
     unlock()
     sound('select')
@@ -222,11 +236,9 @@ function App() {
               best: r.stats.best,
               date: new Date().toISOString(),
             }
-            put(
-              key,
-              [row, ...get<RecordRow[]>(key, [])].sort((a, b) => b.score - a.score).slice(0, 30),
-            )
-            finish(r)
+            const history = get<RecordRow[]>(key, [])
+            const saved = put(key, [row, ...history].sort((a, b) => b.score - a.score).slice(0, 30))
+            finish({ ...r, saved, previousBest: history[0]?.score ?? 0 })
             play(false)
           }}
         />
@@ -262,7 +274,7 @@ function App() {
               <button title="设置" onClick={() => show('设置')}>
                 <Settings />
               </button>
-              <button className="identity" onClick={() => show('玩家资料')}>
+              <button aria-label="玩家资料" className="identity" onClick={() => show('玩家资料')}>
                 <i className="avatar" />
                 <span>{name}</span>
                 <ChevronDown size={15} />
@@ -302,6 +314,20 @@ function App() {
                 {modes[mode]}
                 <ChevronDown size={17} />
               </button>
+            </div>
+            <div className="intro-row">
+              <button onClick={() => show('新手教学')}>
+                <GraduationCap size={18} />
+                新手教学
+                <ChevronRight size={14} />
+              </button>
+              <span>
+                {best
+                  ? '本机最高　' + best.toLocaleString('en-US')
+                  : portable
+                    ? '离线版 · 仅本机'
+                    : '免费游玩 · 免注册'}
+              </span>
             </div>
           </section>
           <section className="stages">
@@ -388,7 +414,8 @@ function App() {
               <kbd>ENTER</kbd> 开始对战
             </span>
             <i />
-            <span>TYPE PARRY　V0.1</span>
+            <button onClick={() => show('关于与隐私')}>关于与隐私</button>
+            <span>TYPE PARRY　V{version}</span>
             {document.fullscreenEnabled && (
               <button
                 title="切换全屏"
@@ -406,6 +433,7 @@ function App() {
       )}
       {panel && (
         <dialog
+          aria-labelledby="panel-heading"
           ref={dialog}
           onCancel={() => show(null)}
           onClick={(e) => {
@@ -414,7 +442,7 @@ function App() {
           className={panel === '话谱工坊' || panel === '激烈程度' ? 'wide' : ''}
         >
           <div className="panel">
-            <h2>
+            <h2 id="panel-heading">
               <span className="slashes" />
               {panel}
               <i />
@@ -422,6 +450,16 @@ function App() {
                 <X />
               </button>
             </h2>
+            {panel === '关于与隐私' && <About />}
+            {panel === '新手教学' && (
+              <Intro
+                close={() => show(null)}
+                start={() => {
+                  choose(3)
+                  start()
+                }}
+              />
+            )}
             {panel === '激烈程度' && <Intensity stage={stage} current={level} apply={apply} />}
             {panel === '选择模式' &&
               modes.map((m, i) => {
@@ -497,6 +535,9 @@ function App() {
                   />
                 </label>
                 <label>游戏声音 {volume}</label>
+                <button className="link" onClick={() => show('关于与隐私')}>
+                  {portable ? '关于与隐私' : '下载离线版 · 关于与隐私'}
+                </button>
               </>
             )}
             {panel === '玩家资料' && (
@@ -515,7 +556,11 @@ function App() {
                   玩家昵称
                   <input name="nick" required maxLength={12} defaultValue={name} />
                 </label>
-                <p>用于本机纪录和主动提交的榜单成绩。建议使用游戏昵称。</p>
+                <p>
+                  {portable
+                    ? '离线版仅在本机显示昵称。'
+                    : '用于本机纪录和主动提交的榜单成绩。建议使用游戏昵称。'}
+                </p>
                 <button className="primary">保存</button>
               </form>
             )}

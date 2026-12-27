@@ -20,7 +20,7 @@
 .back {
   position: absolute;
   inset: 0;
-  background: url('/art/stages.webp') no-repeat;
+  background: var(--scenes) no-repeat;
   background-size: max(300%, 300vh) auto;
   z-index: -1;
 }

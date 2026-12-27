@@ -271,3 +271,66 @@ test('IME key presses can be muted separately, without losing ready and hit soun
     }
   }
 })
+
+test('guided practice validates the template, teaches the skip key and launches relaxed mode', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '新手教学' }).click()
+  const field = page.getByLabel('练习回应')
+  await field.fill('随便')
+  await field.press('Enter')
+  await expect(page.getByRole('status')).toContainText('照着')
+  await field.fill('我来守塔！')
+  await field.press('Enter')
+  await expect(page.locator('dialog .lane')).toBeVisible()
+  await page.getByText('跳过练习').click()
+  await page.keyboard.press('Tab')
+  await page.getByText('开始轻松对线').click()
+  await expect(page.locator('.hud')).toContainText('轻松对线')
+  await expect(page.locator('.entry input')).toBeEditable()
+  await page.setViewportSize({ width: 390, height: 393 })
+  await expect(page.locator('.entry')).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.duel')).toBeInViewport({ ratio: 1 })
+})
+
+test('downloaded edition works offline and the local PNG does not need a server', async ({
+  page,
+}) => {
+  const file = await page.request.get('/type-parry.html')
+  expect(file.headers()['content-disposition']).toContain('attachment')
+  const body = await file.text()
+  const requests: string[] = []
+  page.on('request', (req) => {
+    if (req.url().startsWith('http')) requests.push(req.url())
+  })
+  await page.context().setOffline(true)
+  await page.setContent(body)
+  await expect(page.getByText('离线版 · 仅本机')).toBeVisible()
+  await expect(page.locator('h1 img')).toHaveJSProperty('complete', true)
+  expect(
+    await page.locator('h1 img').evaluate((e) => (e as HTMLImageElement).naturalWidth),
+  ).toBeGreaterThan(0)
+  await page.getByText('话谱工坊').click()
+  await expect(page.getByText('上传本服')).toHaveCount(0)
+  await page.getByText('载入大厅').click()
+  await page.getByText('节奏对线').click()
+  await page.getByText('键盘训练').click()
+  await page.locator('.start').click()
+  for (let i = 0; i < 2; i++) {
+    await expect(page.locator('.flash')).toHaveCount(0)
+    await page.waitForTimeout(240)
+    await page.getByLabel('回应').fill(await page.locator('.target').innerText())
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.locator('.summary')).toContainText('2 / 2')
+  const download = page.waitForEvent('download')
+  await page.getByText('保存战绩图').click()
+  const { readFile } = await import('node:fs/promises')
+  const png = await readFile(await (await download).path())
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1280, 720])
+  await page.getByText('排行榜').click()
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await expect(page.getByText('本服', { exact: true })).toHaveCount(0)
+  expect(requests).toEqual([])
+})

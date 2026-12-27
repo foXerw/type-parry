@@ -1,0 +1,259 @@
+.intro-row,
+.intro-row button,
+.learn .progress,
+.learn .progress b,
+.portable-link,
+.card-actions,
+.record {
+  display: flex;
+  align-items: center;
+}
+.intro-row {
+  margin-top: 16px;
+  gap: 16px;
+  font-size: 13px;
+  text-shadow: 1px 2px 4px #000;
+  color: #ccc;
+}
+.intro-row button {
+  gap: 6px;
+  font-size: 14px;
+  text-shadow: inherit;
+}
+.intro-row button svg,
+.learn strong,
+.panel a,
+.learn [role='status'],
+.record {
+  color: var(--light);
+}
+.intro-row span {
+  border-left: 1px solid #ffffff50;
+  padding-left: 16px;
+}
+.learn {
+  --hot: var(--o);
+}
+.learn .progress {
+  gap: 6px;
+  margin-bottom: 26px;
+}
+.learn .progress b {
+  flex: 1;
+  justify-content: center;
+  gap: 8px;
+  color: #95959c;
+  font-size: 14px;
+  border-bottom: 3px solid #ffffff26;
+  padding: 6px;
+}
+.learn .progress .on {
+  border-color: var(--o);
+  color: #fff;
+}
+.learn h3 {
+  font-size: 22px;
+}
+.learn strong {
+  display: block;
+  font-size: 23px;
+  letter-spacing: 0.09em;
+  margin: 18px 0 10px;
+}
+.learn .entry input {
+  font-size: 18px;
+}
+.learn .lane {
+  margin: 34px 0;
+}
+.learn .skip-beat {
+  margin-left: 16px;
+  font-size: 14px;
+  color: #ccc;
+}
+.portable-link {
+  gap: 8px;
+  font-weight: 700;
+  width: fit-content;
+}
+.panel a:hover {
+  color: #fff;
+}
+@media (min-width: 701px) {
+  .hero {
+    padding: 22px 0 30px;
+  }
+  .actions {
+    margin-top: clamp(20px, 3.5vh, 45px);
+  }
+}
+@media (max-width: 700px) {
+  .intro-row {
+    margin-top: 13px;
+    font-size: 12px;
+  }
+  .hero {
+    padding-bottom: 20px;
+  }
+  .actions {
+    margin-top: 15px;
+  }
+  footer {
+    gap: 12px;
+  }
+  .learn .entry button {
+    padding: 0 12px;
+  }
+  .learn .primary {
+    padding: 12px 16px;
+  }
+}
+.card-actions {
+  justify-content: space-between;
+  color: #e3e1e8;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.record {
+  gap: 6px;
+  color: #ffd58b;
+}
+.report {
+  font-size: 12px;
+  min-height: 28px;
+  min-width: 28px;
+  color: #b7b5c4;
+}
+.summary .metrics small {
+  letter-spacing: 0.05em;
+}
+td,
+.item b {
+  overflow-wrap: anywhere;
+}
+.panel .row select {
+  min-width: 0;
+}
+@media (max-width: 410px) {
+  .panel table {
+    font-size: 13px;
+  }
+  .summary {
+    width: 96vw;
+    padding: 16px;
+  }
+  .resultButtons button {
+    font-size: 12px;
+  }
+  .summary .metrics small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 375px) {
+  .section-title {
+    gap: 5px;
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .section-title .choose-level {
+    padding: 6px 4px;
+    gap: 3px;
+  }
+  .hud strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .game .hud {
+    gap: 6px;
+  }
+}
+.game {
+  min-height: var(--view-height, 100svh);
+}
+.game .hud strong {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.game.compact .hud {
+  height: 38px;
+  gap: 10px;
+}
+.compact .hud img,
+.compact .hud span,
+.compact .judge-stats,
+.compact .guidance:not([role='status']) {
+  display: none;
+}
+.compact .hud b {
+  font-size: 18px;
+}
+.compact .field {
+  padding: 6px 0;
+}
+.compact .scoreline,
+.compact .scoreline .combo {
+  font-size: 24px;
+  line-height: 1;
+}
+.compact .scoreline small {
+  font-size: 10px;
+  margin: 2px 0;
+}
+.compact .duel {
+  max-height: max(103px, calc(var(--view-height) - 201px));
+  overflow: auto;
+  padding: 9px 14px;
+  margin: 8px 0;
+}
+.compact .duel h2 {
+  font-size: 16px;
+  line-height: 1.4;
+  margin: 4px 0 6px;
+}
+.compact .duel .row,
+.compact .opponent {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.compact .duel .row span {
+  font-size: 15px;
+}
+.compact .duel .target {
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  margin-top: 6px;
+}
+.compact .lane {
+  height: 12px;
+  margin: 13px 0;
+}
+.compact .lane i {
+  height: 16px;
+  width: 16px;
+}
+.compact .entry {
+  padding: 3px;
+}
+.compact .entry input {
+  font-size: 16px;
+  padding: 4px;
+}
+.compact .entry button {
+  height: 38px;
+}
+.compact .guidance {
+  padding-top: 4px;
+}
+.compact .flash,
+.compact .veil {
+  bottom: auto;
+  height: var(--view-height);
+  overflow: auto;
+}
+.compact .flash strong {
+  font-size: 65px;
+}

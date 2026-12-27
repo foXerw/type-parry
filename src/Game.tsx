@@ -28,7 +28,7 @@ import {
 } from './rules'
 import { clock, play, finishSound, unlock, settings } from './audio'
 import { deal } from './library/deck'
-import { api, fmt, nextPosition, markSeen, type Run } from './store'
+import { portable, api, fmt, nextPosition, markSeen, type Run } from './store'
 import './game.css'
 
 type Props = {
@@ -60,6 +60,19 @@ function Match({
   end,
   restart,
 }: Props & { restart: () => void }) {
+  const view = window.visualViewport
+  const [height, resize] = useState(() => view?.height ?? window.innerHeight)
+  useEffect(() => {
+    function measure() {
+      resize(view?.height ?? window.innerHeight)
+    }
+    view?.addEventListener('resize', measure)
+    window.addEventListener('resize', measure)
+    return () => {
+      view?.removeEventListener('resize', measure)
+      window.removeEventListener('resize', measure)
+    }
+  }, [view])
   const stage = stages.indexOf(baseChart)
   const [position] = useState(() => (official ? nextPosition(stage, level) : null))
   const [chart] = useState(() => (position ? deal(stage, position, mode === 2, level) : baseChart))
@@ -217,7 +230,7 @@ function Match({
     focus()
   }
   useEffect(() => {
-    if (official && mode < 2)
+    if (!portable && official && mode < 2)
       api<{ ticket: string }>('start', { stage, mode, position, level })
         .then((r) => {
           if (!session.paused && !session.done && !session.invalidated) session.ticket = r.ticket
@@ -272,7 +285,12 @@ function Match({
   const phase = Math.max(0, (ms / b) % 1)
   return (
     <main
-      className={'game heat' + (combo >= 50 ? 3 : combo >= 30 ? 2 : combo >= 12 ? 1 : 0)}
+      className={
+        'game heat' +
+        (combo >= 50 ? 3 : combo >= 30 ? 2 : combo >= 12 ? 1 : 0) +
+        (height < 620 ? ' compact' : '')
+      }
+      style={{ '--view-height': height + 'px' } as React.CSSProperties}
       onClick={focus}
     >
       <div className="back" style={{ backgroundPosition: chart.art * 50 + '% center' }} />
@@ -311,7 +329,7 @@ function Match({
             <small>PARRY</small>× {s.chain}
           </div>
         </div>
-        <div className="duel">
+        <div className="duel" key={s.count}>
           <div className="opponent">
             <Bolt size={17} fill="currentColor" />
             {chart.author}
@@ -379,6 +397,7 @@ function Match({
             maxLength={100}
             value={value}
             autoComplete="off"
+            enterKeyHint="send"
             spellCheck={false}
             readOnly={pending || !!c.ignore || paused}
             placeholder={
@@ -433,7 +452,7 @@ function Match({
             </button>
           )}
         </div>
-        <div className="guidance">
+        <div className="guidance" role={hint ? 'status' : undefined}>
           {hint || (
             <>
               <AudioLines size={18} />
